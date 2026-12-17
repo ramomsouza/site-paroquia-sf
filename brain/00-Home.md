@@ -3,7 +3,7 @@ tipo: moc
 projeto: api-paroquia-sf
 status: em-progresso
 criado: 2026-12-10
-atualizado: 2026-12-15
+atualizado: 2026-12-16
 tags:
   - projeto/api-paroquia-sf
   - tipo/moc
@@ -24,6 +24,7 @@ tags:
 - **Roadmap / Ideias guardadas**: [[Ideias-Futuras]]
 
 ## 🕒 Últimas Sessões
+- [[2026-12-16-Sessao-03]] — Configuração de deploy full-Vercel (criação de `vercel.json` na raiz para SPA / correção do 404 em `/admin`).
 - [[2026-12-15-Sessao-02]] — Remoção de intenções via WhatsApp e hardening completo de segurança (+ modal Alterar senha).
 - [[2026-12-10-Sessao-01]] — Criação do brain, módulo de Horários, categorias/filtro/busca/destaque em Artigos.
 

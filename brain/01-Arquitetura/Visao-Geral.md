@@ -3,7 +3,7 @@ tipo: arquitetura
 projeto: api-paroquia-sf
 status: ativo
 criado: 2026-12-10
-atualizado: 2026-12-15
+atualizado: 2026-12-16
 tags:
   - projeto/api-paroquia-sf
   - tipo/arquitetura
@@ -23,7 +23,9 @@ Backend do site da Paróquia São Fidélis. Público: fiéis (rotas públicas de
 - **Storage**: Supabase Storage (bucket `artigos-imagens`), imagens comprimidas com `sharp` → WebP 1600px
 - **Auth & Segurança**: `@fastify/jwt` (token 8h) + `bcryptjs` (cost 12); decorator `app.authenticate`; `@fastify/rate-limit` opt-in (`POST /auth/login`: 5/min, `PUT /auth/senha`: 10/min); CORS restrito a `env.FRONTEND_URL` (lista separada por vírgula); `trustProxy: true`.
 - **Seed**: `backend/prisma/seed.ts` lê `SEED_ADMIN_EMAIL`, `SEED_ADMIN_SENHA` e `SEED_ADMIN_NOME` via variáveis de ambiente (sem senha versionada).
-- **Deploy**: Vercel serverless (`api/index.ts` + `vercel.json` reescrevendo tudo para `/api`). `/ping` mantém Supabase ativo (cron externo).
+- **Deploy**: Vercel para **frontend e backend** (2 projetos no mesmo repositório):
+  - Frontend: raiz do repo (`vercel.json` reescreve `/(.*)` para `/index.html` para rotas SPA do React Router).
+  - Backend: `Root Directory = backend` (`backend/api/index.ts` + `backend/vercel.json` reescrevendo tudo para `/api`). `/ping` mantém Supabase ativo (cron externo).
 - **Testes**: nenhum automatizado ainda (ver [[Ideias-Futuras]] item 8)
 
 ## Estrutura de Diretórios
@@ -37,7 +39,8 @@ site-paroquia-sf/
 │   ├── api/index.ts          # handler serverless da Vercel (Root Directory = backend)
 │   ├── prisma/               # schema.prisma + migrations/
 │   └── src/                  # app.ts, server.ts, config/, lib/, plugins/, routes/, schemas/
-├── netlify.toml              # deploy do frontend (raiz)
+├── vercel.json               # deploy do frontend SPA na Vercel (raiz)
+├── netlify.toml              # legado do deploy anterior no Netlify
 └── brain/                    # este cofre Obsidian
 ```
 
