@@ -1,6 +1,11 @@
 .node_modules
 .vite
 .env
+backend/.env
+backend/node_modules
+backend/dist
+brain/.obsidian/workspace.json
+brain/.obsidian/workspace-mobile.json
 
 # Logs
 logs

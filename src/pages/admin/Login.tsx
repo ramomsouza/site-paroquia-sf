@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, Navigate } from "react-router-dom";
 import { login as loginRequest } from "../../api/auth";
 import { useAuth } from "../../context/AuthContext";
 
@@ -13,8 +13,12 @@ export default function Login() {
     const [carregando, setCarregando] = useState(false);
     const [erro, setErro] = useState<string | null>(null);
 
-    const { login } = useAuth();
+    const { login, autenticado } = useAuth();
     const navigate = useNavigate();
+
+    if (autenticado) {
+        return <Navigate to="/admin" replace />;
+    }
 
     async function handleSubmit(e: FormEvent) {
         e.preventDefault();
@@ -24,7 +28,7 @@ export default function Login() {
         try {
             const resposta = await loginRequest(email, senha);
             login(resposta.token, resposta.admin);
-            navigate("/admin/artigos/novo");
+            navigate("/admin");
         } catch (err) {
             setErro(err instanceof Error ? err.message : "Erro ao fazer login.");
         } finally {

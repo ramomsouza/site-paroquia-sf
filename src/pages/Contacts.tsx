@@ -34,7 +34,7 @@ export default function Contatos() {
                             </h2>
                             
                             <p className="text-cinza-escuro text-[16px] text-center mb-[25px] flex-grow">
-                                Entre em contato para informações sobre batizados, casamentos, intenções de missa, catequese e documentos paroquiais.
+                                Entre em contato para informações sobre batizados, casamentos, catequese e documentos paroquiais.
                             </p>
                             
                             <div className="bg-branco-amarelado p-[20px] rounded-[8px] mb-[25px]">
@@ -56,6 +56,9 @@ export default function Contatos() {
                                 <i className="fa-brands fa-whatsapp text-[22px]"></i>
                                 Falar com a Secretaria
                             </a>
+                            <p className="text-[13px] text-cinza-escuro text-center mt-[12px]">
+                                Obs.: Intenções de missa são marcadas apenas presencialmente na Secretaria ou antes das missas.
+                            </p>
                         </div>
 
                         {/* CARD 2: PASCOM (Pastoral da Comunicação) */}

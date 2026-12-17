@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import Footer from "../components/Footer";
 import Header from "../components/Header";
 
@@ -14,7 +15,7 @@ export default function Intencoes() {
                         Intenções de Missa
                     </h1>
                     <p className="text-branco-amarelado text-[18px] md:text-[22px] max-w-[800px] mx-auto">
-                        Coloque as suas intenções no altar do Senhor. Preencha o formulário abaixo para incluir seus pedidos nas nossas celebrações.
+                        Coloque as suas intenções no altar do Senhor. Saiba como registrar seus pedidos para as nossas celebrações.
                     </p>
                 </section>
 
@@ -26,69 +27,71 @@ export default function Intencoes() {
                         <div className="text-center mb-[30px]">
                             <i className="fa-solid fa-scroll text-[40px] text-marrom-claro mb-[15px]"></i>
                             <h2 className="text-marrom-escuro text-[24px] font-bold mb-[10px]">
-                                Formulário de Intenções
+                                Como Marcar sua Intenção
                             </h2>
                             <p className="text-cinza-escuro text-[16px]">
-                                Pedimos que envie as suas intenções com pelo menos <strong className="text-marrom-escuro">24 horas de antecedência</strong> do horário da missa desejada para que a nossa secretaria possa organizar a liturgia.
+                                Pedimos que registre as suas intenções com pelo menos <strong className="text-marrom-escuro">24 horas de antecedência</strong> do horário da missa desejada para que a nossa secretaria possa organizar a liturgia.
                             </p>
                         </div>
 
-                        <div className="bg-[#F0FDF4] border-l-[5px] border-[#25D366] p-[20px] rounded-[8px] mb-[40px] flex flex-col sm:flex-row items-center justify-between gap-[20px] shadow-sm">
-                            <div className="text-center sm:text-left">
-                                <h3 className="text-[#15803D] text-[18px] font-bold mb-[5px] flex items-center justify-center sm:justify-start gap-[8px]">
-                                    <i className="fa-brands fa-whatsapp text-[22px]"></i>
-                                    Envie sua intenção para nosso Whatsapp!
+                        <div className="bg-branco-amarelado border-l-[5px] border-mostarda p-[20px] rounded-[8px] mb-[30px] flex flex-col sm:flex-row items-start gap-[15px] shadow-sm">
+                            <i className="fa-solid fa-circle-info text-mostarda text-[24px] mt-[2px] flex-shrink-0"></i>
+                            <div>
+                                <h3 className="text-marrom-escuro text-[17px] font-bold mb-[5px]">
+                                    Atenção: não recebemos intenções pelo WhatsApp
                                 </h3>
-                                <p className="text-cinza-escuro text-[15px]">
-                                    Dentro de alguns instantes, nossa secretaria irá te responder.
+                                <p className="text-cinza-escuro text-[15px] leading-relaxed">
+                                    Para evitar desencontros e garantir que todos os pedidos sejam organizados corretamente na liturgia, o registro das intenções é feito <strong className="text-marrom-escuro">exclusivamente de forma presencial</strong>.
                                 </p>
                             </div>
-                            <a 
-                                href="https://wa.me/552227581146?text=Quero%20enviar%20uma%20inten%C3%A7%C3%A3o!" 
-                                target="_blank" 
-                                rel="noreferrer"
-                                className="bg-[#25D366] text-white py-[12px] px-[24px] rounded-[5px] font-bold whitespace-nowrap transition-colors duration-300 hover:bg-[#128C7E] flex items-center gap-[8px] shadow-md hover:-translate-y-[2px]"
-                            >
-                                Enviar Mensagem
-                            </a>
                         </div>
 
-                        {/*
-                        <div className="bg-[#F0FDF4] border-l-[5px] border-[#25D366] p-[20px] rounded-[8px] mb-[40px] flex flex-col sm:flex-row items-center justify-between gap-[20px] shadow-sm">
-                            <div className="text-center sm:text-left">
-                                <h3 className="text-[#15803D] text-[18px] font-bold mb-[5px] flex items-center justify-center sm:justify-start gap-[8px]">
-                                    <i className="fa-brands fa-whatsapp text-[22px]"></i>
-                                    Sentiu dificuldade?
-                                </h3>
-                                <p className="text-cinza-escuro text-[15px]">
-                                    Se preferir, você pode enviar suas intenções diretamente para a nossa secretaria pelo WhatsApp.
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-[20px] mb-[30px]">
+                            <div className="bg-branco-amarelado p-[24px] rounded-[8px] border-t-[4px] border-marrom-claro flex flex-col gap-[10px]">
+                                <div className="flex items-center gap-[10px] text-marrom-escuro">
+                                    <i className="fa-solid fa-church text-marrom-claro text-[22px]"></i>
+                                    <h3 className="text-[18px] font-bold">Secretaria Paroquial</h3>
+                                </div>
+                                <p className="text-cinza-escuro text-[15px] leading-relaxed">
+                                    Praça Guilherme Tito de Azevedo, s/n - Centro, São Fidélis - RJ
+                                </p>
+                                <div className="text-cinza-escuro text-[14px] pt-[8px] border-t border-marrom-claro/20 space-y-[4px]">
+                                    <p>
+                                        <strong className="text-marrom-claro">Seg a Sex:</strong> 8h às 12h e 14h às 17h
+                                    </p>
+                                    <p>
+                                        <strong className="text-marrom-claro">Sábados:</strong> 8h às 11h30
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="bg-branco-amarelado p-[24px] rounded-[8px] border-t-[4px] border-marrom-claro flex flex-col gap-[10px]">
+                                <div className="flex items-center gap-[10px] text-marrom-escuro">
+                                    <i className="fa-solid fa-hands-praying text-marrom-claro text-[22px]"></i>
+                                    <h3 className="text-[18px] font-bold">Antes das Missas</h3>
+                                </div>
+                                <p className="text-cinza-escuro text-[15px] leading-relaxed">
+                                    Você também pode registrar sua intenção presencialmente na Igreja Matriz ou nas capelas, procurando a equipe de acolhida ou a sacristia com antecedência antes do início da celebração.
                                 </p>
                             </div>
-                            <a 
-                                href="https://wa.me/552227581146?text=Quero%20enviar%20uma%20inten%C3%A7%C3%A3o!" 
-                                target="_blank" 
-                                rel="noreferrer"
-                                className="bg-[#25D366] text-white py-[12px] px-[24px] rounded-[5px] font-bold whitespace-nowrap transition-colors duration-300 hover:bg-[#128C7E] flex items-center gap-[8px] shadow-md hover:-translate-y-[2px]"
-                            >
-                                Enviar Mensagem
-                            </a>
                         </div>
-                        */}
 
-                        {/*
-                        <div className="w-full overflow-hidden rounded-[8px] flex justify-center">
-                            <iframe 
-                                src="https://docs.google.com/forms/d/e/1FAIpQLSfsNBZ2QXBc2GX9Zq8tfzk_CPOd8Xd4RHigR_G185g9Q8b2_Q/viewform?usp=publish-editor" 
-                                className="w-full min-h-[800px]" 
-                                frameBorder="0" 
-                                marginHeight={0} 
-                                marginWidth={0}
-                                title="Formulário de Intenções de Missa"
+                        <div className="flex flex-wrap items-center justify-center gap-[15px] pt-[20px] border-t border-marrom-claro/20">
+                            <Link
+                                to="/horarios"
+                                className="bg-marrom-escuro text-branco py-[12px] px-[24px] rounded-[6px] font-bold text-[15px] transition-colors duration-300 hover:bg-marrom-claro inline-flex items-center gap-[8px]"
                             >
-                                Carregando formulário...
-                            </iframe>
+                                <i className="fa-regular fa-clock"></i>
+                                Ver horários das missas
+                            </Link>
+                            <Link
+                                to="/contatos"
+                                className="bg-mostarda text-marrom-escuro py-[12px] px-[24px] rounded-[6px] font-bold text-[15px] transition-colors duration-300 hover:bg-marrom-claro hover:text-branco inline-flex items-center gap-[8px]"
+                            >
+                                <i className="fa-solid fa-location-dot"></i>
+                                Ver localização da Secretaria
+                            </Link>
                         </div>
-                        */}
                     </div>
 
                 </section>

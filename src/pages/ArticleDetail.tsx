@@ -4,7 +4,12 @@ import Header from "../components/Header";
 import Footer from "../components/Footer";
 import { buscarArtigoPorSlug } from "../api/artigos";
 import { formatarData } from "../utils/formatarData";
-import type { Artigo } from "../types/artigo";
+import { CLASSES_CONTEUDO_ARTIGO } from "../utils/estiloConteudoArtigo";
+import { CATEGORIAS_PADRAO, type Artigo } from "../types/artigo";
+
+const ROTULOS_POR_VALOR = Object.fromEntries(
+    CATEGORIAS_PADRAO.map((c) => [c.valor, c.rotulo])
+);
 
 export default function ArticleDetail() {
     const { slug } = useParams<{ slug: string }>();
@@ -61,7 +66,7 @@ export default function ArticleDetail() {
                         <article className="bg-branco p-[30px] md:p-[50px] rounded-[10px] shadow-[0_4px_15px_rgba(0,0,0,0.05)] mb-[50px]">
 
                             <span className="text-marrom-claro text-[14px] font-bold uppercase tracking-widest mb-[15px] block">
-                                {artigo.categoria} · Publicado em {formatarData(artigo.dataPublicacao)}
+                                {ROTULOS_POR_VALOR[artigo.categoria] ?? artigo.categoria} · Publicado em {formatarData(artigo.dataPublicacao)}
                             </span>
 
                             <h1 className="text-marrom-escuro text-[32px] md:text-[42px] font-bold mb-[25px] leading-tight">
@@ -82,7 +87,7 @@ export default function ArticleDetail() {
                               (lib "sanitize-html"), já que ele é injetado direto no DOM aqui.
                             */}
                             <div
-                                className="text-cinza-escuro text-[18px] leading-relaxed [&_p]:mb-[20px] [&_h2]:text-marrom-escuro [&_h2]:text-[26px] [&_h2]:font-bold [&_h2]:mb-[15px] [&_h2]:mt-[30px] [&_a]:text-mostarda [&_a]:underline"
+                                className={CLASSES_CONTEUDO_ARTIGO}
                                 dangerouslySetInnerHTML={{ __html: artigo.conteudo }}
                             />
                         </article>

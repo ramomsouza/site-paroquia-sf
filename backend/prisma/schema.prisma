@@ -1,0 +1,119 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Admin {
+  id        String   @id @default(uuid()) @db.Uuid
+  nome      String   @db.VarChar(150)
+  email     String   @unique @db.VarChar(150)
+  senhaHash String   @map("senha_hash")
+  criadoEm  DateTime @default(now()) @map("criado_em") @db.Timestamptz(6)
+
+  artigos Artigo[]
+
+  @@map("admins")
+}
+
+model Artigo {
+  id             String    @id @default(uuid()) @db.Uuid
+  titulo         String    @db.VarChar(250)
+  slug           String    @unique @db.VarChar(250)
+  resumo         String?   @db.VarChar(500)
+  conteudo       String
+  imagemCapa     String?   @map("imagem_capa")
+  categoria      String    @default("Noticias") @db.VarChar(100)
+  publicado      Boolean   @default(false)
+  destaque       Boolean   @default(false)
+  autorId        String?   @map("autor_id") @db.Uuid
+  autor          Admin?    @relation(fields: [autorId], references: [id], onDelete: SetNull)
+  dataPublicacao DateTime? @map("data_publicacao") @db.Timestamptz(6)
+  criadoEm       DateTime  @default(now()) @map("criado_em") @db.Timestamptz(6)
+  atualizadoEm   DateTime  @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+
+  @@index([slug])
+  @@index([publicado, dataPublicacao])
+  @@index([categoria])
+  @@map("artigos")
+}
+
+// Tipos de horário fixo exibidos no site
+enum TipoHorario {
+  MISSA
+  CONFISSAO
+  ADORACAO
+  SECRETARIA
+  OUTRO
+
+  @@map("tipo_horario")
+}
+
+// Horários semanais recorrentes (missas, confissões, secretaria...)
+model Horario {
+  id           String      @id @default(uuid()) @db.Uuid
+  tipo         TipoHorario
+  // 0 = domingo, 1 = segunda ... 6 = sábado
+  diaSemana    Int         @map("dia_semana") @db.SmallInt
+  // Formato "HH:MM" (24h)
+  horaInicio   String      @map("hora_inicio") @db.VarChar(5)
+  horaFim      String?     @map("hora_fim") @db.VarChar(5)
+  local        String?     @db.VarChar(150)
+  observacao   String?     @db.VarChar(300)
+  ativo        Boolean     @default(true)
+  criadoEm     DateTime    @default(now()) @map("criado_em") @db.Timestamptz(6)
+  atualizadoEm DateTime    @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+
+  @@index([ativo, diaSemana, horaInicio])
+  @@map("horarios")
+}
+
+// Padres / párocos exibidos na página "Padres" e no card "Nosso Pároco" da Home
+model Padre {
+  id              String   @id @default(uuid()) @db.Uuid
+  nome            String   @db.VarChar(150)
+  periodo         String   @db.VarChar(120)
+  descricao       String
+  citacao         String?  @db.VarChar(300)
+  informacaoExtra String?  @map("informacao_extra") @db.VarChar(300)
+  foto            String?
+  parocoAtual     Boolean  @default(false) @map("paroco_atual")
+  ordem           Int      @default(0)
+  ativo           Boolean  @default(true)
+  criadoEm        DateTime @default(now()) @map("criado_em") @db.Timestamptz(6)
+  atualizadoEm    DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+
+  @@index([ativo, parocoAtual, ordem])
+  @@map("padres")
+}
+
+// Igrejas e capelas exibidas em "Nossas Igrejas" na Home e nas páginas individuais
+model Igreja {
+  id                 String   @id @default(uuid()) @db.Uuid
+  nome               String   @db.VarChar(180)
+  slug               String   @unique @db.VarChar(180)
+  resumoCard         String   @map("resumo_card") @db.VarChar(300)
+  descricao          String
+  historia           String?
+  horarioMissa       String?  @map("horario_missa") @db.VarChar(200)
+  endereco           String?  @db.VarChar(300)
+  distanciaSantuario String?  @map("distancia_santuario") @db.VarChar(120)
+  mapaEmbedUrl       String?  @map("mapa_embed_url")
+  imagemCapa         String?  @map("imagem_capa")
+  galeria            String[] @default([])
+  oracaoFinal        String?  @map("oracao_final") @db.VarChar(400)
+  ehMatriz           Boolean  @default(false) @map("eh_matriz")
+  ordem              Int      @default(0)
+  ativo              Boolean  @default(true)
+  criadoEm           DateTime @default(now()) @map("criado_em") @db.Timestamptz(6)
+  atualizadoEm       DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+
+  @@index([slug])
+  @@index([ativo, ehMatriz, ordem])
+  @@map("igrejas")
+}

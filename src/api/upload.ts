@@ -1,4 +1,4 @@
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3333/api';
+import { API_URL } from './client';
 
 export async function enviarImagem(arquivo: File, token: string): Promise<string> {
   const formData = new FormData();

@@ -1,6 +1,4 @@
-/* Estilo do placeholder do TipTap — precisa ser CSS de verdade porque
-   depende de :before + content: attr(), que o Tailwind não cobre bem
-   com classes utilitárias. */
+/* Estilo do placeholder do TipTap */
 .ProseMirror p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
   float: left;
@@ -10,9 +8,18 @@
 }
 
 .ProseMirror {
-  min-height: 260px;
+  min-height: 360px;
+}
+
+.editor-tela-cheia .ProseMirror {
+  min-height: calc(100vh - 180px);
 }
 
 .ProseMirror:focus {
   outline: none;
+}
+
+.ProseMirror img.ProseMirror-selectednode {
+  outline: 3px solid #D0A933;
+  outline-offset: 2px;
 }

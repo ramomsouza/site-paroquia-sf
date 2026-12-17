@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom";
+
 export default function Footer() {
     return (
         <footer className="bg-[#331905] text-[#FDEFDE] text-center pt-[40px] px-[20px] pb-[20px]  bottom-0 w-full z-50">
@@ -17,8 +19,12 @@ export default function Footer() {
             </div>
             
             {/* O border-white/10 cria exatamente aquele efeito do rgba(255,255,255,0.1) */}
-            <div className="mt-[30px] pt-[20px] border-t border-white/10 text-[14px] text-[#aaaaaa]">
+            <div className="mt-[30px] pt-[20px] border-t border-white/10 text-[14px] text-[#aaaaaa] flex flex-col sm:flex-row items-center justify-center gap-[10px]">
                 <p>&copy; 2026 Santuário São Fidélis de Sigmaringa. Todos os direitos reservados.</p>
+                <span className="hidden sm:inline">•</span>
+                <Link to="/admin" className="text-[#aaaaaa] hover:text-[#D0A933] transition-colors text-[13px]">
+                    Painel Admin
+                </Link>
             </div>
         </footer>
     );

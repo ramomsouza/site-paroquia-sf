@@ -143,7 +143,7 @@ export default function Servicos() {
                                 </p>
                                 <div className="bg-branco-amarelado p-[15px] rounded-[5px] text-center w-full mt-auto">
                                     <p className="text-cinza-escuro text-[14px]">
-                                        Marque suas intenções presencialmente na Secretaria ou antes do início das missas.
+                                        Marque suas intenções presencialmente na Secretaria ou antes do início das missas (não recebemos intenções pelo WhatsApp).
                                     </p>
                                 </div>
                             </div>
@@ -334,7 +334,7 @@ export default function Servicos() {
                     <div className="bg-marrom-escuro text-branco p-[40px] rounded-[10px] text-center shadow-lg flex flex-col items-center">
                         <h2 className="text-[28px] font-bold mb-[15px]">Precisa de mais informações?</h2>
                         <p className="text-[18px] mb-[30px] max-w-[650px]">
-                            Para agendamentos de batizados, casamentos, intenções de missa, participação nas pastorais e dúvidas em geral, nossa Secretaria Paroquial está pronta para atender você.
+                            Para agendamentos de batizados, casamentos, participação nas pastorais e dúvidas em geral, nossa Secretaria Paroquial está pronta para atender você.
                         </p>
                         <Link 
                             to="/contatos" 

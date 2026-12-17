@@ -1,10 +1,23 @@
-import { useEffect, useRef, type ChangeEvent, type ReactNode } from "react";
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type ChangeEvent,
+    type KeyboardEvent,
+    type ReactNode,
+} from "react";
 import { useEditor, EditorContent, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
 import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
 import { enviarImagem } from "../../api/upload";
+import {
+    CLASSES_CONTEUDO_ARTIGO,
+    extrairTextoDeHtml,
+} from "../../utils/estiloConteudoArtigo";
 import "./editor-tiptap.css";
 
 interface EditorArtigoProps {
@@ -14,90 +27,436 @@ interface EditorArtigoProps {
     onNaoAutorizado: () => void;
 }
 
-export default function EditorArtigo({ value, onChange, token, onNaoAutorizado }: EditorArtigoProps) {
+const TIPOS_IMAGEM_ACEITOS = new Set([
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+]);
+
+export default function EditorArtigo({
+    value,
+    onChange,
+    token,
+    onNaoAutorizado,
+}: EditorArtigoProps) {
     const inputImagemRef = useRef<HTMLInputElement>(null);
+    const editorRef = useRef<Editor | null>(null);
+
+    const [enviandoImagem, setEnviandoImagem] = useState(false);
+    const [erroUpload, setErroUpload] = useState<string | null>(null);
+    const [telaCheia, setTelaCheia] = useState(false);
+
+    // Barra inline de link (substitui window.prompt)
+    const [barraLinkAberta, setBarraLinkAberta] = useState(false);
+    const [urlLink, setUrlLink] = useState("");
+
+    const subirEInserirImagem = useCallback(
+        async (arquivo: File, editorAlvo: Editor) => {
+            if (!TIPOS_IMAGEM_ACEITOS.has(arquivo.type)) {
+                setErroUpload("Formato não suportado. Use JPG, PNG, WEBP ou GIF.");
+                return;
+            }
+            if (!token) {
+                onNaoAutorizado();
+                return;
+            }
+
+            setEnviandoImagem(true);
+            setErroUpload(null);
+
+            try {
+                const url = await enviarImagem(arquivo, token);
+                editorAlvo.chain().focus().setImage({ src: url, alt: arquivo.name }).run();
+            } catch (err) {
+                if (err instanceof Error && err.message === "Não autorizado") {
+                    onNaoAutorizado();
+                    return;
+                }
+                setErroUpload(
+                    err instanceof Error ? err.message : "Erro ao enviar imagem."
+                );
+            } finally {
+                setEnviandoImagem(false);
+            }
+        },
+        [token, onNaoAutorizado]
+    );
 
     const editor = useEditor({
+        // Garante atualização imediata do estado ativo (negrito, H2, listas...) na toolbar no TipTap v3
+        shouldRerenderOnTransaction: true,
         extensions: [
             StarterKit,
             Image.configure({
-                HTMLAttributes: { style: "max-width:100%;border-radius:8px;" },
+                HTMLAttributes: { loading: "lazy" },
             }),
             Link.configure({ openOnClick: false, autolink: true }),
-            Placeholder.configure({ placeholder: "Escreva o conteúdo do artigo aqui..." }),
+            Placeholder.configure({
+                placeholder:
+                    "Comece a escrever seu artigo... Dica: você também pode colar (Ctrl+V) ou arrastar imagens direto para cá.",
+            }),
         ],
         content: value,
-        onUpdate: ({ editor }) => onChange(editor.getHTML()),
+        onUpdate: ({ editor: inst }) => onChange(inst.getHTML()),
         editorProps: {
             attributes: {
-                class:
-                    "px-[15px] py-[12px] focus:outline-none " +
-                    "[&_p]:mb-[12px] " +
-                    "[&_h2]:text-[22px] [&_h2]:font-bold [&_h2]:mb-[10px] [&_h2]:mt-[16px] " +
-                    "[&_h3]:text-[18px] [&_h3]:font-bold [&_h3]:mb-[8px] [&_h3]:mt-[14px] " +
-                    "[&_ul]:list-disc [&_ul]:pl-[24px] [&_ul]:mb-[12px] " +
-                    "[&_ol]:list-decimal [&_ol]:pl-[24px] [&_ol]:mb-[12px] " +
-                    "[&_blockquote]:border-l-[4px] [&_blockquote]:border-mostarda [&_blockquote]:pl-[14px] [&_blockquote]:italic [&_blockquote]:text-gray-600 [&_blockquote]:mb-[12px] " +
-                    "[&_a]:text-mostarda [&_a]:underline " +
-                    "[&_img]:my-[14px] [&_img]:rounded-[8px]",
+                class: `px-[20px] md:px-[28px] py-[22px] focus:outline-none ${CLASSES_CONTEUDO_ARTIGO}`,
+            },
+            handlePaste: (_view, event) => {
+                const itens = event.clipboardData?.items;
+                const editorAtual = editorRef.current;
+                if (!itens || !editorAtual) return false;
+
+                for (const item of Array.from(itens)) {
+                    if (item.type.startsWith("image/")) {
+                        const arquivo = item.getAsFile();
+                        if (arquivo) {
+                            event.preventDefault();
+                            void subirEInserirImagem(arquivo, editorAtual);
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            },
+            handleDrop: (_view, event, _slice, moved) => {
+                const editorAtual = editorRef.current;
+                if (moved || !editorAtual) return false;
+                const arquivo = event.dataTransfer?.files?.[0];
+                if (arquivo && arquivo.type.startsWith("image/")) {
+                    event.preventDefault();
+                    void subirEInserirImagem(arquivo, editorAtual);
+                    return true;
+                }
+                return false;
             },
         },
     });
 
-    // Sincroniza se o "value" externo mudar por fora do editor
-    // (útil no futuro, ao carregar um artigo existente pra edição)
+    // Mantém referência atualizada para os handlers de paste/drop
+    useEffect(() => {
+        editorRef.current = editor;
+    }, [editor]);
+
+    // Sincroniza quando o formulário carrega um artigo para edição ou limpa os campos
     useEffect(() => {
         if (editor && value !== editor.getHTML()) {
             editor.commands.setContent(value, { emitUpdate: false });
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [value, editor]);
+
+    // Fecha modo tela cheia com tecla ESC
+    useEffect(() => {
+        if (!telaCheia) return;
+        function aoPressionarTecla(e: globalThis.KeyboardEvent) {
+            if (e.key === "Escape") setTelaCheia(false);
+        }
+        window.addEventListener("keydown", aoPressionarTecla);
+        return () => window.removeEventListener("keydown", aoPressionarTecla);
+    }, [telaCheia]);
 
     async function handleArquivoImagem(e: ChangeEvent<HTMLInputElement>) {
         const arquivo = e.target.files?.[0] ?? null;
         e.target.value = "";
         if (!arquivo || !editor) return;
-
-        if (!token) {
-            onNaoAutorizado();
-            return;
-        }
-
-        try {
-            const url = await enviarImagem(arquivo, token);
-            editor.chain().focus().setImage({ src: url }).run();
-        } catch (err) {
-            if (err instanceof Error && err.message === "Não autorizado") {
-                onNaoAutorizado();
-                return;
-            }
-            alert(err instanceof Error ? err.message : "Erro ao enviar imagem.");
-        }
+        await subirEInserirImagem(arquivo, editor);
     }
 
-    function handleInserirLink() {
+    function abrirOuFecharBarraLink() {
         if (!editor) return;
-
-        const urlAtual = editor.getAttributes("link").href as string | undefined;
-        const url = window.prompt("URL do link:", urlAtual ?? "https://");
-
-        if (url === null) return; // cancelou
-
-        if (url === "") {
-            editor.chain().focus().unsetLink().run();
+        if (barraLinkAberta) {
+            setBarraLinkAberta(false);
             return;
         }
-
-        editor.chain().focus().setLink({ href: url }).run();
+        const urlAtual = (editor.getAttributes("link").href as string | undefined) ?? "";
+        setUrlLink(urlAtual || "https://");
+        setBarraLinkAberta(true);
     }
+
+    function aplicarLink() {
+        if (!editor) return;
+        const limpa = urlLink.trim();
+        if (!limpa || limpa === "https://") {
+            editor.chain().focus().unsetLink().run();
+        } else {
+            editor.chain().focus().extendMarkRange("link").setLink({ href: limpa }).run();
+        }
+        setBarraLinkAberta(false);
+    }
+
+    function removerLink() {
+        if (!editor) return;
+        editor.chain().focus().extendMarkRange("link").unsetLink().run();
+        setBarraLinkAberta(false);
+    }
+
+    function handleKeyDownLink(e: KeyboardEvent<HTMLInputElement>) {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            aplicarLink();
+        } else if (e.key === "Escape") {
+            e.preventDefault();
+            setBarraLinkAberta(false);
+        }
+    }
+
+    const estatisticas = useMemo(() => {
+        const texto = extrairTextoDeHtml(value);
+        const palavras = texto ? texto.split(/\s+/).length : 0;
+        const minutosLeitura = palavras === 0 ? 0 : Math.max(1, Math.ceil(palavras / 200));
+        return { palavras, caracteres: texto.length, minutosLeitura };
+    }, [value]);
 
     if (!editor) return null;
 
-    return (
-        <div className="border border-gray-300 rounded-[8px] overflow-hidden focus-within:border-mostarda">
-            <Toolbar editor={editor} onInserirImagem={() => inputImagemRef.current?.click()} onInserirLink={handleInserirLink} />
+    const classesContainer = telaCheia
+        ? "editor-tela-cheia fixed inset-0 z-50 bg-branco flex flex-col overflow-hidden"
+        : "border border-marrom-claro/35 rounded-[12px] bg-white shadow-inner focus-within:border-mostarda focus-within:ring-2 focus-within:ring-mostarda/20 transition-all";
 
-            <EditorContent editor={editor} />
+    return (
+        <div className={classesContainer}>
+            {/* BARRA DE FERRAMENTAS STICKY */}
+            <div className="sticky top-0 z-20 bg-gray-50/95 backdrop-blur border-b border-gray-200 rounded-t-[12px]">
+                <div className="flex flex-wrap items-center justify-between gap-[6px] px-[12px] py-[8px]">
+                    <div className="flex flex-wrap items-center gap-[4px]">
+                        <BotaoToolbar
+                            ativo={editor.isActive("bold")}
+                            onClick={() => editor.chain().focus().toggleBold().run()}
+                            titulo="Negrito (Ctrl+B)"
+                        >
+                            <i className="fa-solid fa-bold"></i>
+                        </BotaoToolbar>
+
+                        <BotaoToolbar
+                            ativo={editor.isActive("italic")}
+                            onClick={() => editor.chain().focus().toggleItalic().run()}
+                            titulo="Itálico (Ctrl+I)"
+                        >
+                            <i className="fa-solid fa-italic"></i>
+                        </BotaoToolbar>
+
+                        <BotaoToolbar
+                            ativo={editor.isActive("strike")}
+                            onClick={() => editor.chain().focus().toggleStrike().run()}
+                            titulo="Tachado"
+                        >
+                            <i className="fa-solid fa-strikethrough"></i>
+                        </BotaoToolbar>
+
+                        <Separador />
+
+                        <BotaoToolbar
+                            ativo={editor.isActive("heading", { level: 2 })}
+                            onClick={() =>
+                                editor.chain().focus().toggleHeading({ level: 2 }).run()
+                            }
+                            titulo="Título de seção (H2)"
+                        >
+                            <span className="font-bold text-[13px]">Título</span>
+                        </BotaoToolbar>
+
+                        <BotaoToolbar
+                            ativo={editor.isActive("heading", { level: 3 })}
+                            onClick={() =>
+                                editor.chain().focus().toggleHeading({ level: 3 }).run()
+                            }
+                            titulo="Subtítulo (H3)"
+                        >
+                            <span className="font-bold text-[13px]">Subtítulo</span>
+                        </BotaoToolbar>
+
+                        <Separador />
+
+                        <BotaoToolbar
+                            ativo={editor.isActive("bulletList")}
+                            onClick={() => editor.chain().focus().toggleBulletList().run()}
+                            titulo="Lista com marcadores"
+                        >
+                            <i className="fa-solid fa-list-ul"></i>
+                        </BotaoToolbar>
+
+                        <BotaoToolbar
+                            ativo={editor.isActive("orderedList")}
+                            onClick={() => editor.chain().focus().toggleOrderedList().run()}
+                            titulo="Lista numerada"
+                        >
+                            <i className="fa-solid fa-list-ol"></i>
+                        </BotaoToolbar>
+
+                        <BotaoToolbar
+                            ativo={editor.isActive("blockquote")}
+                            onClick={() => editor.chain().focus().toggleBlockquote().run()}
+                            titulo="Citação / Versículo em destaque"
+                        >
+                            <i className="fa-solid fa-quote-left"></i>
+                        </BotaoToolbar>
+
+                        <BotaoToolbar
+                            ativo={false}
+                            onClick={() =>
+                                editor.chain().focus().setHorizontalRule().run()
+                            }
+                            titulo="Inserir linha divisória"
+                        >
+                            <i className="fa-solid fa-minus"></i>
+                        </BotaoToolbar>
+
+                        <Separador />
+
+                        <BotaoToolbar
+                            ativo={editor.isActive("link") || barraLinkAberta}
+                            onClick={abrirOuFecharBarraLink}
+                            titulo="Inserir ou editar link"
+                        >
+                            <i className="fa-solid fa-link"></i>
+                        </BotaoToolbar>
+
+                        <BotaoToolbar
+                            ativo={false}
+                            desabilitado={enviandoImagem}
+                            onClick={() => inputImagemRef.current?.click()}
+                            titulo="Inserir imagem no texto"
+                        >
+                            <i className="fa-regular fa-image"></i>
+                        </BotaoToolbar>
+
+                        <BotaoToolbar
+                            ativo={false}
+                            onClick={() =>
+                                editor.chain().focus().unsetAllMarks().clearNodes().run()
+                            }
+                            titulo="Limpar formatação do trecho"
+                        >
+                            <i className="fa-solid fa-eraser"></i>
+                        </BotaoToolbar>
+                    </div>
+
+                    {/* Ações à direita: Desfazer, Refazer e Modo Foco */}
+                    <div className="flex items-center gap-[4px]">
+                        <BotaoToolbar
+                            ativo={false}
+                            desabilitado={!editor.can().undo()}
+                            onClick={() => editor.chain().focus().undo().run()}
+                            titulo="Desfazer (Ctrl+Z)"
+                        >
+                            <i className="fa-solid fa-rotate-left"></i>
+                        </BotaoToolbar>
+
+                        <BotaoToolbar
+                            ativo={false}
+                            desabilitado={!editor.can().redo()}
+                            onClick={() => editor.chain().focus().redo().run()}
+                            titulo="Refazer (Ctrl+Y)"
+                        >
+                            <i className="fa-solid fa-rotate-right"></i>
+                        </BotaoToolbar>
+
+                        <Separador />
+
+                        <BotaoToolbar
+                            ativo={telaCheia}
+                            onClick={() => setTelaCheia((v) => !v)}
+                            titulo={
+                                telaCheia
+                                    ? "Sair da tela cheia (Esc)"
+                                    : "Expandir editor em tela cheia"
+                            }
+                        >
+                            <i
+                                className={`fa-solid ${
+                                    telaCheia ? "fa-compress" : "fa-expand"
+                                }`}
+                            ></i>
+                        </BotaoToolbar>
+                    </div>
+                </div>
+
+                {/* BARRA INLINE DE LINK */}
+                {barraLinkAberta && (
+                    <div className="px-[12px] py-[8px] bg-branco-amarelado/70 border-t border-marrom-claro/20 flex flex-wrap items-center gap-[8px]">
+                        <i className="fa-solid fa-link text-marrom-claro text-[13px]"></i>
+                        <input
+                            type="url"
+                            value={urlLink}
+                            onChange={(e) => setUrlLink(e.target.value)}
+                            onKeyDown={handleKeyDownLink}
+                            autoFocus
+                            placeholder="https://exemplo.com"
+                            className="flex-1 min-w-[200px] px-[10px] py-[6px] rounded-[6px] border border-marrom-claro/30 bg-white text-[14px] focus:outline-none focus:border-mostarda"
+                        />
+                        <button
+                            type="button"
+                            onClick={aplicarLink}
+                            className="px-[12px] py-[6px] rounded-[6px] bg-marrom-escuro text-branco text-[13px] font-bold hover:bg-marrom-claro cursor-pointer"
+                        >
+                            Aplicar
+                        </button>
+                        {editor.isActive("link") && (
+                            <button
+                                type="button"
+                                onClick={removerLink}
+                                className="px-[10px] py-[6px] rounded-[6px] bg-red-600 text-white text-[13px] font-bold hover:bg-red-700 cursor-pointer"
+                            >
+                                Remover
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => setBarraLinkAberta(false)}
+                            className="px-[10px] py-[6px] text-[13px] text-cinza-escuro font-bold cursor-pointer"
+                        >
+                            Fechar
+                        </button>
+                    </div>
+                )}
+
+                {/* BANNER DE UPLOAD DE IMAGEM EM ANDAMENTO / ERRO */}
+                {enviandoImagem && (
+                    <div className="px-[14px] py-[8px] bg-mostarda/25 border-t border-mostarda/40 text-marrom-escuro text-[13px] font-bold flex items-center gap-[8px]">
+                        <i className="fa-solid fa-spinner animate-spin"></i>
+                        Enviando e otimizando imagem para o artigo...
+                    </div>
+                )}
+
+                {erroUpload && (
+                    <div className="px-[14px] py-[8px] bg-red-50 border-t border-red-200 text-red-700 text-[13px] flex items-center justify-between gap-[8px]">
+                        <span>{erroUpload}</span>
+                        <button
+                            type="button"
+                            onClick={() => setErroUpload(null)}
+                            className="font-bold underline cursor-pointer"
+                        >
+                            Fechar
+                        </button>
+                    </div>
+                )}
+            </div>
+
+            {/* ÁREA DE ESCRITA */}
+            <div
+                className={
+                    telaCheia
+                        ? "flex-1 overflow-y-auto max-w-[820px] w-full mx-auto bg-white shadow-sm my-[16px] rounded-[10px]"
+                        : ""
+                }
+            >
+                <EditorContent editor={editor} />
+            </div>
+
+            {/* RODAPÉ COM CONTAGEM E TEMPO DE LEITURA */}
+            <div className="px-[16px] py-[8px] bg-gray-50 border-t border-gray-200 rounded-b-[12px] flex flex-wrap items-center justify-between gap-[8px] text-[12px] text-cinza-escuro">
+                <span>
+                    {estatisticas.palavras}{" "}
+                    {estatisticas.palavras === 1 ? "palavra" : "palavras"} •{" "}
+                    {estatisticas.caracteres} caracteres
+                    {estatisticas.minutosLeitura > 0 &&
+                        ` • ~${estatisticas.minutosLeitura} min de leitura`}
+                </span>
+                <span className="text-cinza-escuro/75">
+                    Dica: arraste ou cole (Ctrl+V) fotos direto no texto
+                </span>
+            </div>
 
             <input
                 ref={inputImagemRef}
@@ -110,115 +469,15 @@ export default function EditorArtigo({ value, onChange, token, onNaoAutorizado }
     );
 }
 
-function Toolbar({
-    editor,
-    onInserirImagem,
-    onInserirLink,
-}: {
-    editor: Editor;
-    onInserirImagem: () => void;
-    onInserirLink: () => void;
-}) {
-    return (
-        <div className="flex flex-wrap items-center gap-[4px] px-[10px] py-[8px] border-b border-gray-200 bg-gray-50">
-            <BotaoToolbar
-                ativo={editor.isActive("bold")}
-                onClick={() => editor.chain().focus().toggleBold().run()}
-                titulo="Negrito"
-            >
-                <strong>N</strong>
-            </BotaoToolbar>
-
-            <BotaoToolbar
-                ativo={editor.isActive("italic")}
-                onClick={() => editor.chain().focus().toggleItalic().run()}
-                titulo="Itálico"
-            >
-                <em>I</em>
-            </BotaoToolbar>
-
-            <Separador />
-
-            <BotaoToolbar
-                ativo={editor.isActive("heading", { level: 2 })}
-                onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-                titulo="Título"
-            >
-                H2
-            </BotaoToolbar>
-
-            <BotaoToolbar
-                ativo={editor.isActive("heading", { level: 3 })}
-                onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-                titulo="Subtítulo"
-            >
-                H3
-            </BotaoToolbar>
-
-            <Separador />
-
-            <BotaoToolbar
-                ativo={editor.isActive("bulletList")}
-                onClick={() => editor.chain().focus().toggleBulletList().run()}
-                titulo="Lista"
-            >
-                •—
-            </BotaoToolbar>
-
-            <BotaoToolbar
-                ativo={editor.isActive("orderedList")}
-                onClick={() => editor.chain().focus().toggleOrderedList().run()}
-                titulo="Lista numerada"
-            >
-                1.
-            </BotaoToolbar>
-
-            <BotaoToolbar
-                ativo={editor.isActive("blockquote")}
-                onClick={() => editor.chain().focus().toggleBlockquote().run()}
-                titulo="Citação"
-            >
-                "
-            </BotaoToolbar>
-
-            <Separador />
-
-            <BotaoToolbar ativo={editor.isActive("link")} onClick={onInserirLink} titulo="Link">
-                🔗
-            </BotaoToolbar>
-
-            <BotaoToolbar ativo={false} onClick={onInserirImagem} titulo="Inserir imagem">
-                🖼️
-            </BotaoToolbar>
-
-            <Separador />
-
-            <BotaoToolbar
-                ativo={false}
-                onClick={() => editor.chain().focus().undo().run()}
-                titulo="Desfazer"
-            >
-                ↶
-            </BotaoToolbar>
-
-            <BotaoToolbar
-                ativo={false}
-                onClick={() => editor.chain().focus().redo().run()}
-                titulo="Refazer"
-            >
-                ↷
-            </BotaoToolbar>
-        </div>
-    );
-}
-
 function BotaoToolbar({
     ativo,
+    desabilitado = false,
     onClick,
     titulo,
     children,
 }: {
     ativo: boolean;
+    desabilitado?: boolean;
     onClick: () => void;
     titulo: string;
     children: ReactNode;
@@ -227,12 +486,13 @@ function BotaoToolbar({
         <button
             type="button"
             title={titulo}
+            disabled={desabilitado}
             onClick={onClick}
             className={
-                "w-[32px] h-[32px] flex items-center justify-center rounded-[6px] text-[14px] transition-colors duration-150 " +
+                "min-w-[34px] h-[34px] px-[8px] flex items-center justify-center rounded-[7px] text-[14px] transition-colors duration-150 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed " +
                 (ativo
-                    ? "bg-marrom-escuro text-branco"
-                    : "text-marrom-escuro hover:bg-gray-200")
+                    ? "bg-marrom-escuro text-branco shadow-sm"
+                    : "text-marrom-escuro hover:bg-gray-200/80")
             }
         >
             {children}
@@ -241,5 +501,5 @@ function BotaoToolbar({
 }
 
 function Separador() {
-    return <div className="w-px h-[20px] bg-gray-300 mx-[4px]" />;
+    return <div className="w-px h-[20px] bg-gray-300 mx-[3px]" />;
 }

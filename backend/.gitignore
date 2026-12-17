@@ -1,0 +1,9 @@
+node_modules
+dist
+.env
+.vercel
+seed.js
+seed.js.map
+
+brain/.obsidian/workspace.json
+brain/.obsidian/workspace-mobile.json
