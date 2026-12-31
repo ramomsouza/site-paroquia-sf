@@ -48,6 +48,21 @@ export const artigoResumoSchema = artigoSchema.pick({
   dataPublicacao: true,
 });
 
+// Versão resumida usada na listagem do painel admin (sem o conteúdo inteiro)
+export const artigoAdminResumoSchema = artigoSchema.pick({
+  id: true,
+  titulo: true,
+  slug: true,
+  resumo: true,
+  imagemCapa: true,
+  categoria: true,
+  publicado: true,
+  destaque: true,
+  dataPublicacao: true,
+  criadoEm: true,
+  atualizadoEm: true,
+});
+
 // ---------- Body de criação ----------
 
 export const criarArtigoBodySchema = z.object({
@@ -98,6 +113,14 @@ export const listarArtigosQuerySchema = z.object({
     .optional(),
 });
 
+export const listarArtigosAdminQuerySchema = z.object({
+  pagina: z.coerce.number().int().min(1).default(1),
+  porPagina: z.coerce.number().int().min(1).max(50).default(15),
+  status: z.enum(['todos', 'publicados', 'rascunhos', 'destaques']).default('todos'),
+  categoria: categoriaArtigoSchema.optional(),
+  busca: z.string().trim().min(1).max(100).optional(),
+});
+
 export const listaCategoriasResponseSchema = z.array(
   z.object({ valor: z.string(), rotulo: z.string() })
 );
@@ -109,6 +132,21 @@ export const listaArtigosResponseSchema = z.object({
   total: z.number(),
   pagina: z.number(),
   porPagina: z.number(),
+});
+
+export const resumoArtigosAdminSchema = z.object({
+  total: z.number(),
+  publicados: z.number(),
+  rascunhos: z.number(),
+  destaques: z.number(),
+});
+
+export const listaArtigosAdminResponseSchema = z.object({
+  artigos: z.array(artigoAdminResumoSchema),
+  total: z.number(),
+  pagina: z.number(),
+  porPagina: z.number(),
+  resumo: resumoArtigosAdminSchema,
 });
 
 export type CriarArtigoBody = z.infer<typeof criarArtigoBodySchema>;

@@ -76,9 +76,37 @@ export default function SecaoPadresAdmin({
     }
 
     useEffect(() => {
-        void carregar();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+        let cancelado = false;
+
+        if (!token) {
+            Promise.resolve().then(() => {
+                if (!cancelado) onNaoAutorizado();
+            });
+            return () => {
+                cancelado = true;
+            };
+        }
+
+        listarTodosPadresAdmin(token)
+            .then((lista) => {
+                if (!cancelado) setPadres(lista);
+            })
+            .catch((err) => {
+                if (cancelado) return;
+                if (err instanceof Error && err.message === "Não autorizado") {
+                    onNaoAutorizado();
+                    return;
+                }
+                setErro(err instanceof Error ? err.message : "Erro ao carregar padres.");
+            })
+            .finally(() => {
+                if (!cancelado) setCarregando(false);
+            });
+
+        return () => {
+            cancelado = true;
+        };
+    }, [token, onNaoAutorizado]);
 
     useEffect(() => {
         if (!onResumoChange) return;

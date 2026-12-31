@@ -96,9 +96,37 @@ export default function SecaoIgrejasAdmin({
     }
 
     useEffect(() => {
-        void carregar();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+        let cancelado = false;
+
+        if (!token) {
+            Promise.resolve().then(() => {
+                if (!cancelado) onNaoAutorizado();
+            });
+            return () => {
+                cancelado = true;
+            };
+        }
+
+        listarTodasIgrejasAdmin(token)
+            .then((lista) => {
+                if (!cancelado) setIgrejas(lista);
+            })
+            .catch((err) => {
+                if (cancelado) return;
+                if (err instanceof Error && err.message === "Não autorizado") {
+                    onNaoAutorizado();
+                    return;
+                }
+                setErro(err instanceof Error ? err.message : "Erro ao carregar igrejas.");
+            })
+            .finally(() => {
+                if (!cancelado) setCarregando(false);
+            });
+
+        return () => {
+            cancelado = true;
+        };
+    }, [token, onNaoAutorizado]);
 
     useEffect(() => {
         if (!onResumoChange) return;

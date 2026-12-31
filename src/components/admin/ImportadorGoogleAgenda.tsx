@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { criarHorariosEmLote, lerGoogleAgendaIcs } from "../../api/horarios";
 import {
     extrairHorariosDaSemanaDoIcs,
@@ -54,9 +54,10 @@ export default function ImportadorGoogleAgenda({
     );
 
     const [icsCarregado, setIcsCarregado] = useState<string | null>(null);
-    const [nomeAgenda, setNomeAgenda] = useState<string>("");
-    const [itensPreview, setItensPreview] = useState<HorarioExtraidoGoogle[]>([]);
-    const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
+    const [edicoesPorChave, setEdicoesPorChave] = useState<
+        Record<string, Partial<Pick<HorarioExtraidoGoogle, "tipo" | "local" | "observacao">>>
+    >({});
+    const [selecoesUsuario, setSelecoesUsuario] = useState<Set<string> | null>(null);
     const [modoSubstituir, setModoSubstituir] = useState(false);
 
     const [buscando, setBuscando] = useState(false);
@@ -69,24 +70,35 @@ export default function ImportadorGoogleAgenda({
         return new Set(horariosExistentes.map((h) => chaveComparacaoExistente(h)));
     }, [horariosExistentes]);
 
-    // Recalcula os horários extraídos sempre que o .ics ou a semana escolhida mudam
-    useEffect(() => {
-        if (!icsCarregado) return;
+    // Deriva os horários extraídos sempre que o .ics ou a semana escolhida mudam
+    const resultadoExtracao = useMemo(() => {
+        if (!icsCarregado) return null;
+        return extrairHorariosDaSemanaDoIcs(icsCarregado, domingoSemanaISO);
+    }, [icsCarregado, domingoSemanaISO]);
 
-        const resultado = extrairHorariosDaSemanaDoIcs(icsCarregado, domingoSemanaISO);
-        setNomeAgenda(resultado.nomeAgenda);
-        setItensPreview(resultado.horarios);
+    const nomeAgenda = resultadoExtracao?.nomeAgenda ?? "";
 
-        // Marca por padrão todos (se modoSubstituir) ou apenas os ainda não cadastrados
+    const itensPreview = useMemo(() => {
+        const base = resultadoExtracao?.horarios ?? [];
+        return base.map((item) => {
+            const edicao = edicoesPorChave[item.chaveUnica];
+            return edicao ? { ...item, ...edicao } : item;
+        });
+    }, [resultadoExtracao, edicoesPorChave]);
+
+    // Marca por padrão todos (se modoSubstituir) ou apenas os ainda não cadastrados
+    const selecionadosPadrao = useMemo(() => {
         const novasSelecoes = new Set<string>();
-        for (const item of resultado.horarios) {
+        for (const item of resultadoExtracao?.horarios ?? []) {
             const jaExiste = chavesJaCadastradas.has(chaveComparacaoExistente(item));
             if (modoSubstituir || !jaExiste) {
                 novasSelecoes.add(item.chaveUnica);
             }
         }
-        setSelecionados(novasSelecoes);
-    }, [icsCarregado, domingoSemanaISO, chavesJaCadastradas, modoSubstituir]);
+        return novasSelecoes;
+    }, [resultadoExtracao, chavesJaCadastradas, modoSubstituir]);
+
+    const selecionados = selecoesUsuario ?? selecionadosPadrao;
 
     async function handleBuscarDoGoogle() {
         if (!token) return onNaoAutorizado();
@@ -102,6 +114,8 @@ export default function ImportadorGoogleAgenda({
             const { ics } = await lerGoogleAgendaIcs(fonte.trim(), token);
             localStorage.setItem(CHAVE_FONTE_SALVA, fonte.trim());
             setIcsCarregado(ics);
+            setEdicoesPorChave({});
+            setSelecoesUsuario(null);
         } catch (err) {
             if (err instanceof Error && err.message === "Não autorizado") {
                 onNaoAutorizado();
@@ -130,14 +144,16 @@ export default function ImportadorGoogleAgenda({
                 return;
             }
             setIcsCarregado(texto);
+            setEdicoesPorChave({});
+            setSelecoesUsuario(null);
         } catch {
             setErro("Não foi possível ler o arquivo .ics selecionado.");
         }
     }
 
     function alternarSelecao(chave: string) {
-        setSelecionados((atual) => {
-            const copia = new Set(atual);
+        setSelecoesUsuario((atual) => {
+            const copia = new Set(atual ?? selecionadosPadrao);
             if (copia.has(chave)) copia.delete(chave);
             else copia.add(chave);
             return copia;
@@ -148,11 +164,13 @@ export default function ImportadorGoogleAgenda({
         chaveUnica: string,
         parcial: Partial<Pick<HorarioExtraidoGoogle, "tipo" | "local" | "observacao">>
     ) {
-        setItensPreview((lista) =>
-            lista.map((item) =>
-                item.chaveUnica === chaveUnica ? { ...item, ...parcial } : item
-            )
-        );
+        setEdicoesPorChave((atual) => ({
+            ...atual,
+            [chaveUnica]: {
+                ...atual[chaveUnica],
+                ...parcial,
+            },
+        }));
     }
 
     async function handleConfirmarImportacao() {
@@ -193,7 +211,8 @@ export default function ImportadorGoogleAgenda({
             });
 
             setIcsCarregado(null);
-            setItensPreview([]);
+            setEdicoesPorChave({});
+            setSelecoesUsuario(null);
             setAberto(false);
             await onImportacaoConcluida(
                 `${payload.length} ${
@@ -342,9 +361,11 @@ export default function ImportadorGoogleAgenda({
                         <div className="flex items-center gap-[6px]">
                             <button
                                 type="button"
-                                onClick={() =>
-                                    setDomingoSemanaISO((d) => somarDiasISO(d, -7))
-                                }
+                                onClick={() => {
+                                    setDomingoSemanaISO((d) => somarDiasISO(d, -7));
+                                    setEdicoesPorChave({});
+                                    setSelecoesUsuario(null);
+                                }}
                                 className="px-[10px] py-[5px] rounded-[6px] bg-branco border border-marrom-claro/30 text-marrom-escuro text-[13px] font-bold hover:bg-mostarda/25 cursor-pointer"
                             >
                                 ← Anterior
@@ -352,9 +373,11 @@ export default function ImportadorGoogleAgenda({
                             {!ehSemanaAtual && (
                                 <button
                                     type="button"
-                                    onClick={() =>
-                                        setDomingoSemanaISO(obterDomingoDaSemanaISO())
-                                    }
+                                    onClick={() => {
+                                        setDomingoSemanaISO(obterDomingoDaSemanaISO());
+                                        setEdicoesPorChave({});
+                                        setSelecoesUsuario(null);
+                                    }}
                                     className="px-[10px] py-[5px] rounded-[6px] bg-mostarda/35 text-marrom-escuro text-[13px] font-bold hover:bg-mostarda/60 cursor-pointer"
                                 >
                                     Esta semana
@@ -362,9 +385,11 @@ export default function ImportadorGoogleAgenda({
                             )}
                             <button
                                 type="button"
-                                onClick={() =>
-                                    setDomingoSemanaISO((d) => somarDiasISO(d, 7))
-                                }
+                                onClick={() => {
+                                    setDomingoSemanaISO((d) => somarDiasISO(d, 7));
+                                    setEdicoesPorChave({});
+                                    setSelecoesUsuario(null);
+                                }}
                                 className="px-[10px] py-[5px] rounded-[6px] bg-branco border border-marrom-claro/30 text-marrom-escuro text-[13px] font-bold hover:bg-mostarda/25 cursor-pointer"
                             >
                                 Próxima →
@@ -398,7 +423,7 @@ export default function ImportadorGoogleAgenda({
                                         <button
                                             type="button"
                                             onClick={() =>
-                                                setSelecionados(
+                                                setSelecoesUsuario(
                                                     new Set(
                                                         itensPreview.map(
                                                             (i) => i.chaveUnica
@@ -412,7 +437,7 @@ export default function ImportadorGoogleAgenda({
                                         </button>
                                         <button
                                             type="button"
-                                            onClick={() => setSelecionados(new Set())}
+                                            onClick={() => setSelecoesUsuario(new Set())}
                                             className="font-bold text-cinza-escuro underline cursor-pointer"
                                         >
                                             Desmarcar todos
@@ -543,9 +568,10 @@ export default function ImportadorGoogleAgenda({
                                             <input
                                                 type="checkbox"
                                                 checked={modoSubstituir}
-                                                onChange={(e) =>
-                                                    setModoSubstituir(e.target.checked)
-                                                }
+                                                onChange={(e) => {
+                                                    setModoSubstituir(e.target.checked);
+                                                    setSelecoesUsuario(null);
+                                                }}
                                             />
                                             <span>
                                                 <strong>Substituir</strong> todos os horários atuais pelos selecionados

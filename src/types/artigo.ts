@@ -30,7 +30,7 @@ export interface Artigo extends ArtigoResumo {
   conteudo: string;
 }
 
-// Artigo retornado na rota admin (GET /api/artigos/admin/todos) — inclui rascunhos
+// Artigo completo retornado em GET /api/artigos/admin/:id, POST e PUT
 export interface ArtigoAdmin {
   id: string;
   titulo: string;
@@ -45,6 +45,46 @@ export interface ArtigoAdmin {
   dataPublicacao: string | null;
   criadoEm: string;
   atualizadoEm: string;
+}
+
+// Versão resumida da listagem admin (GET /api/artigos/admin/todos) — sem conteudo
+export interface ArtigoAdminResumo {
+  id: string;
+  titulo: string;
+  slug: string;
+  resumo: string | null;
+  imagemCapa: string | null;
+  categoria: string;
+  publicado: boolean;
+  destaque: boolean;
+  dataPublicacao: string | null;
+  criadoEm: string;
+  atualizadoEm: string;
+}
+
+export type FiltroStatusArtigo = 'todos' | 'publicados' | 'rascunhos' | 'destaques';
+
+export interface ResumoArtigosAdmin {
+  total: number;
+  publicados: number;
+  rascunhos: number;
+  destaques: number;
+}
+
+export interface FiltrosArtigosAdmin {
+  pagina?: number;
+  porPagina?: number;
+  status?: FiltroStatusArtigo;
+  categoria?: CategoriaArtigo;
+  busca?: string;
+}
+
+export interface ListaArtigosAdminResponse {
+  artigos: ArtigoAdminResumo[];
+  total: number;
+  pagina: number;
+  porPagina: number;
+  resumo: ResumoArtigosAdmin;
 }
 
 export interface ListaArtigosResponse {

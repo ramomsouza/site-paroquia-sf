@@ -1,15 +1,6 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { AdminInfo } from "../types/auth";
-
-interface AuthContextValue {
-    token: string | null;
-    admin: AdminInfo | null;
-    autenticado: boolean;
-    login: (token: string, admin: AdminInfo) => void;
-    logout: () => void;
-}
-
-const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+import { AuthContext } from "./useAuth";
 
 const CHAVE_TOKEN = "paroquia_admin_token";
 const CHAVE_ADMIN = "paroquia_admin_info";
@@ -42,12 +33,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             {children}
         </AuthContext.Provider>
     );
-}
-
-export function useAuth() {
-    const contexto = useContext(AuthContext);
-    if (!contexto) {
-        throw new Error("useAuth precisa ser usado dentro de <AuthProvider>");
-    }
-    return contexto;
 }

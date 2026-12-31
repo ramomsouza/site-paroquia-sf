@@ -3,6 +3,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { prisma } from '../lib/prisma.js';
+import { removerImagemDoStorage } from '../lib/storage.js';
 import { erroResponseSchema } from '../schemas/common.schema.js';
 import {
   artigoIdParamsSchema,
@@ -10,8 +11,10 @@ import {
   artigoSlugParamsSchema,
   atualizarArtigoBodySchema,
   criarArtigoBodySchema,
+  listaArtigosAdminResponseSchema,
   listaArtigosResponseSchema,
   listaCategoriasResponseSchema,
+  listarArtigosAdminQuerySchema,
   listarArtigosQuerySchema,
   CATEGORIAS_ARTIGO,
   ROTULOS_CATEGORIAS,
@@ -29,6 +32,14 @@ const CAMPOS_LISTA = {
   categoria: true,
   destaque: true,
   dataPublicacao: true,
+} as const;
+
+// Campos retornados na listagem administrativa (sem o "conteudo" inteiro)
+const CAMPOS_LISTA_ADMIN = {
+  ...CAMPOS_LISTA,
+  publicado: true,
+  criadoEm: true,
+  atualizadoEm: true,
 } as const;
 
 export async function articleRoutes(app: FastifyInstance) {
@@ -110,15 +121,60 @@ export async function articleRoutes(app: FastifyInstance) {
 
   // ---------- Rotas protegidas (admin) ----------
 
-  // Lista completa, incluindo rascunhos não publicados
+  // Lista administrativa paginada (sem "conteudo"), incluindo rascunhos e contadores
   server.get(
     '/admin/todos',
     {
       onRequest: [app.authenticate],
-      schema: { response: { 200: z.array(artigoSchema) } },
+      schema: {
+        querystring: listarArtigosAdminQuerySchema,
+        response: { 200: listaArtigosAdminResponseSchema },
+      },
     },
-    async () => {
-      return prisma.artigo.findMany({ orderBy: { criadoEm: 'desc' } });
+    async (request) => {
+      const { pagina, porPagina, status, categoria, busca } = request.query;
+
+      const where: Prisma.ArtigoWhereInput = {
+        ...(status === 'publicados' ? { publicado: true } : {}),
+        ...(status === 'rascunhos' ? { publicado: false } : {}),
+        ...(status === 'destaques' ? { destaque: true } : {}),
+        ...(categoria ? { categoria } : {}),
+        ...(busca
+          ? {
+              OR: [
+                { titulo: { contains: busca, mode: 'insensitive' } },
+                { resumo: { contains: busca, mode: 'insensitive' } },
+              ],
+            }
+          : {}),
+      };
+
+      const [artigos, total, totalGeral, publicados, destaques] = await Promise.all([
+        prisma.artigo.findMany({
+          where,
+          select: CAMPOS_LISTA_ADMIN,
+          orderBy: { criadoEm: 'desc' },
+          skip: (pagina - 1) * porPagina,
+          take: porPagina,
+        }),
+        prisma.artigo.count({ where }),
+        prisma.artigo.count(),
+        prisma.artigo.count({ where: { publicado: true } }),
+        prisma.artigo.count({ where: { destaque: true } }),
+      ]);
+
+      return {
+        artigos,
+        total,
+        pagina,
+        porPagina,
+        resumo: {
+          total: totalGeral,
+          publicados,
+          rascunhos: totalGeral - publicados,
+          destaques,
+        },
+      };
     }
   );
 
@@ -201,6 +257,10 @@ export async function articleRoutes(app: FastifyInstance) {
         },
       });
 
+      if (atual.imagemCapa && dados.imagemCapa && dados.imagemCapa !== atual.imagemCapa) {
+        await removerImagemDoStorage(atual.imagemCapa, request.log);
+      }
+
       return artigo;
     }
   );
@@ -215,7 +275,18 @@ export async function articleRoutes(app: FastifyInstance) {
       },
     },
     async (request, reply) => {
-      await prisma.artigo.delete({ where: { id: request.params.id } });
+      const { id } = request.params;
+      const atual = await prisma.artigo.findUnique({
+        where: { id },
+        select: { id: true, imagemCapa: true },
+      });
+      if (!atual) {
+        return reply.code(404).send({ erro: 'Artigo não encontrado' });
+      }
+
+      await prisma.artigo.delete({ where: { id } });
+      await removerImagemDoStorage(atual.imagemCapa, request.log);
+
       return reply.code(204).send(null);
     }
   );

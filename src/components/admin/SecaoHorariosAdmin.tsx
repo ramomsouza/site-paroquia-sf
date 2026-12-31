@@ -75,9 +75,37 @@ export default function SecaoHorariosAdmin({
     }
 
     useEffect(() => {
-        carregar();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+        let cancelado = false;
+
+        if (!token) {
+            Promise.resolve().then(() => {
+                if (!cancelado) onNaoAutorizado();
+            });
+            return () => {
+                cancelado = true;
+            };
+        }
+
+        listarTodosHorariosAdmin(token)
+            .then((lista) => {
+                if (!cancelado) setHorarios(lista);
+            })
+            .catch((err) => {
+                if (cancelado) return;
+                if (err instanceof Error && err.message === "Não autorizado") {
+                    onNaoAutorizado();
+                    return;
+                }
+                setErro(err instanceof Error ? err.message : "Erro ao carregar horários.");
+            })
+            .finally(() => {
+                if (!cancelado) setCarregando(false);
+            });
+
+        return () => {
+            cancelado = true;
+        };
+    }, [token, onNaoAutorizado]);
 
     useEffect(() => {
         if (!onResumoChange) return;

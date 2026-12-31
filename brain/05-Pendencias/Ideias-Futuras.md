@@ -3,7 +3,7 @@ tipo: pendencias
 projeto: api-paroquia-sf
 status: ativo
 criado: 2026-12-10
-atualizado: 2026-12-15
+atualizado: 2026-12-22
 tags:
   - projeto/api-paroquia-sf
   - tipo/pendencias
@@ -15,7 +15,7 @@ tags:
 Hub: [[00-Home]] | Contexto: [[00-Contexto-Ativo]] | Backlog: [[Backlog-e-Bugs]] | Arquitetura: [[Visao-Geral]]
 
 > Recomendações levantadas na análise de 2026-12-10 ([[2026-12-10-Sessao-01]]).
-> Os itens **1 (Horários)** e **2 (Categorias/filtro/busca)** já foram implementados → ver [[Modulo-Horarios]] e [[Modulo-Artigos]].
+> Os itens **1 (Horários)**, **2 (Categorias/filtro/busca/destaque)**, **7 (Segurança)** e quase todo o **8 (Robustez)** já foram implementados, além de **Comunidades/Capelas** ([[Modulo-Igrejas]]) e **Clero** ([[Modulo-Padres]]).
 > Abaixo está o que ficou guardado para o futuro, por ordem sugerida de prioridade.
 
 ---
@@ -43,24 +43,23 @@ Hub: [[00-Home]] | Contexto: [[00-Contexto-Ativo]] | Backlog: [[Backlog-e-Bugs]]
 
 ---
 
-## 👥 4. Pastorais, Movimentos e Comunidades/Capelas
+## 👥 4. Pastorais e Movimentos (Comunidades/Capelas já implementado)
 **Complexidade:** Média
 
-- **Problema**: núcleo de "documentar a igreja": quem são os grupos, quem coordena, quando se reúnem, quais capelas pertencem à paróquia.
+- **Status**: Comunidades/Capelas já foi implementado em [[Modulo-Igrejas]] (`model Igreja`, `backend/src/routes/igrejas.routes.ts`). Resta o cadastro de grupos/pastorais.
 - **Como funciona**:
   - model `Pastoral` (nome, slug, descricao, coordenador, contato/WhatsApp, diaReuniao, imagem, ativo).
-  - model `Comunidade` (nome, endereco, linkMapa, imagem) — capelas da paróquia.
-  - Relacionar com [[Modulo-Horarios]]: trocar `Horario.local` (texto livre) por `comunidadeId?` opcional, mantendo `local` como fallback.
-- **Onde mexer**: novos models + rotas `pastorais.routes.ts` e `comunidades.routes.ts`.
+  - Relacionar com [[Modulo-Horarios]]: trocar `Horario.local` (texto livre) por `igrejaId?` opcional, mantendo `local` como fallback.
+- **Onde mexer**: novo model + rota `pastorais.routes.ts`.
 
 ---
 
 ## 📄 5. Páginas Institucionais e Documentos (PDF)
 **Complexidade:** Média
 
-- **Problema**: não há onde guardar História da Paróquia, Clero, orientações de Sacramentos (batismo, casamento, crisma), boletim mensal, documentos para download.
+- **Problema**: não há onde guardar História da Paróquia, orientações de Sacramentos (batismo, casamento, crisma), Dízimo, boletim mensal e documentos para download (Clero já possui módulo dedicado em [[Modulo-Padres]]).
 - **Como funciona**:
-  - model `Pagina` (slug único e fixo — `historia`, `clero`, `sacramentos`… —, titulo, conteudo em HTML/Markdown, atualizadoEm). `GET /paginas/:slug` público, `PUT /paginas/:slug` admin (upsert).
+  - model `Pagina` (slug único e fixo — `historia`, `sacramentos`, `dizimo`… —, titulo, conteudo em HTML/Markdown, atualizadoEm). `GET /paginas/:slug` público, `PUT /paginas/:slug` admin (upsert).
   - model `Documento` (titulo, descricao, tipo: Boletim/Formulario/Outro, url, publicadoEm).
   - Estender `src/routes/upload.routes.ts`: nova rota `POST /upload/documento` aceitando `application/pdf` (sem passar pelo `sharp`), limite ~10MB, bucket próprio (`SUPABASE_DOCS_BUCKET`).
 
@@ -83,12 +82,12 @@ Hub: [[00-Home]] | Contexto: [[00-Contexto-Ativo]] | Backlog: [[Backlog-e-Bugs]]
 **Complexidade:** Baixa
 
 - [x] `PUT /artigos/:id` e `DELETE /artigos/:id` retornam **500** quando o id não existe (`P2025` do Prisma) — resolvido globalmente no `setErrorHandler` (`P2025` → `404`, `P2002` → `409`) e schema `404` adicionado em `DELETE /artigos/:id`.
-- [ ] `GET /artigos/admin/todos` sem paginação e devolvendo `conteudo` completo de todos os artigos — paginar e usar `CAMPOS_LISTA` + `publicado`.
-- [ ] Pasta `dist/` está versionada no git apesar do `.gitignore` → `git rm -r --cached dist`.
-- [ ] `package-lock.json` fora de sincronia com o `package.json` (`npm ci` falha: falta `@vercel/node`). Rodar `npm install` e commitar o lock.
-- [ ] Imagens órfãs no Supabase Storage ao trocar capa ou excluir artigo — remover o arquivo antigo do bucket.
+- [x] `GET /artigos/admin/todos` sem paginação e devolvendo `conteudo` completo de todos os artigos — paginado com filtros/contadores (`resumo`) e usando `CAMPOS_LISTA_ADMIN` ([[2026-12-22-Sessao-04]]).
+- [x] Pasta `dist/` está versionada no git apesar do `.gitignore` → `git rm -r --cached dist` executado ([[2026-12-22-Sessao-04]] — pendente commitar).
+- [x] `package-lock.json` fora de sincronia com o `package.json` — validado com `npm ls --depth=0` íntegro na raiz e em `backend/` ([[2026-12-22-Sessao-04]]).
+- [x] Imagens órfãs no Supabase Storage ao trocar capa ou excluir artigo — `backend/src/lib/storage.ts` remove o arquivo antigo em modo best-effort ([[2026-12-22-Sessao-04]]).
 - [ ] Gerar documentação OpenAPI/Swagger: `jsonSchemaTransform` já é exportado em `src/app.ts`, falta registrar `@fastify/swagger` + `@fastify/swagger-ui`.
-- [ ] Testes automatizados (`app.inject()` do Fastify) cobrindo login, CRUD de artigos e horários.
+- [x] Testes automatizados (`app.inject()` do Fastify) cobrindo login, troca de senha, CRUD de artigos, limpeza de storage e horários via `npm run test:api` (`tsx --test`, 13/13 passando — [[2026-12-22-Sessao-04]]).
 
 ---
 

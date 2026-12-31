@@ -1,7 +1,6 @@
 import {
     useCallback,
     useEffect,
-    useMemo,
     useRef,
     useState,
     type ChangeEvent,
@@ -10,6 +9,7 @@ import {
 import { Link } from "react-router-dom";
 import {
     atualizarArtigo,
+    buscarArtigoAdminPorId,
     criarArtigo,
     excluirArtigo,
     listarCategorias,
@@ -27,16 +27,14 @@ import {
 import {
     CATEGORIAS_PADRAO,
     type ArtigoAdmin,
+    type ArtigoAdminResumo,
     type CategoriaArtigo,
     type CategoriaOption,
+    type FiltroStatusArtigo,
+    type ResumoArtigosAdmin,
 } from "../../types/artigo";
 
-export interface ResumoArtigosAdmin {
-    total: number;
-    publicados: number;
-    rascunhos: number;
-    destaques: number;
-}
+export type { ResumoArtigosAdmin };
 
 interface SecaoArtigosAdminProps {
     token: string | null;
@@ -44,8 +42,9 @@ interface SecaoArtigosAdminProps {
     onResumoChange?: (resumo: ResumoArtigosAdmin) => void;
 }
 
-type FiltroStatusArtigo = "todos" | "publicados" | "rascunhos" | "destaques";
 type AbaEstudio = "escrever" | "preview";
+
+const POR_PAGINA_ADMIN = 15;
 
 interface RascunhoLocal {
     titulo: string;
@@ -66,14 +65,38 @@ const ROTULOS_POR_VALOR = Object.fromEntries(
     CATEGORIAS_PADRAO.map((c) => [c.valor, c.rotulo])
 );
 
+function carregarRascunhoLocal(): RascunhoLocal | null {
+    try {
+        const bruto = localStorage.getItem(CHAVE_RASCUNHO_LOCAL);
+        if (!bruto) return null;
+        const dados = JSON.parse(bruto) as RascunhoLocal;
+        if (dados.titulo?.trim() || extrairTextoDeHtml(dados.conteudo)) {
+            return dados;
+        }
+    } catch {
+        // Ignora JSON inválido
+    }
+    return null;
+}
+
 export default function SecaoArtigosAdmin({
     token,
     onNaoAutorizado,
     onResumoChange,
 }: SecaoArtigosAdminProps) {
-    const [artigos, setArtigos] = useState<ArtigoAdmin[]>([]);
+    const [artigos, setArtigos] = useState<ArtigoAdminResumo[]>([]);
+    const [resumoContadores, setResumoContadores] = useState<ResumoArtigosAdmin>({
+        total: 0,
+        publicados: 0,
+        rascunhos: 0,
+        destaques: 0,
+    });
+    const [totalFiltrado, setTotalFiltrado] = useState(0);
+    const [pagina, setPagina] = useState(1);
+    const [reloadTick, setReloadTick] = useState(0);
+    const [chaveCarregada, setChaveCarregada] = useState<string | null>(null);
+    const [carregandoEdicaoId, setCarregandoEdicaoId] = useState<string | null>(null);
     const [categorias, setCategorias] = useState<CategoriaOption[]>(CATEGORIAS_PADRAO);
-    const [carregandoLista, setCarregandoLista] = useState(true);
 
     // Controle do estúdio de escrita
     const [formularioAberto, setFormularioAberto] = useState(false);
@@ -93,8 +116,10 @@ export default function SecaoArtigosAdmin({
     const [arquivoImagem, setArquivoImagem] = useState<File | null>(null);
     const [previewImagem, setPreviewImagem] = useState<string | null>(null);
 
-    // Rascunho local salvo no navegador
-    const [rascunhoPendente, setRascunhoPendente] = useState<RascunhoLocal | null>(null);
+    // Rascunho local salvo no navegador (leitura síncrona inicial)
+    const [rascunhoPendente, setRascunhoPendente] = useState<RascunhoLocal | null>(
+        carregarRascunhoLocal
+    );
     const [horaAutoSave, setHoraAutoSave] = useState<string | null>(null);
 
     // Feedback e envio
@@ -102,55 +127,87 @@ export default function SecaoArtigosAdmin({
     const [erro, setErro] = useState<string | null>(null);
     const [mensagemSucesso, setMensagemSucesso] = useState<string | null>(null);
 
-    // Filtros da listagem
+    // Filtros da listagem (busca com debounce para a API)
     const [filtroStatus, setFiltroStatus] = useState<FiltroStatusArtigo>("todos");
     const [busca, setBusca] = useState("");
+    const [buscaDebounced, setBuscaDebounced] = useState("");
 
-    async function carregarArtigos() {
-        if (!token) return onNaoAutorizado();
-        setCarregandoLista(true);
-        setErro(null);
+    const chaveAtual = `${pagina}|${filtroStatus}|${buscaDebounced}|${reloadTick}`;
+    const carregandoLista = chaveCarregada !== chaveAtual;
 
-        try {
-            const lista = await listarTodosArtigosAdmin(token);
-            setArtigos(lista);
-        } catch (err) {
-            if (err instanceof Error && err.message === "Não autorizado") {
-                onNaoAutorizado();
-                return;
-            }
-            setErro(
-                err instanceof Error
-                    ? err.message
-                    : "Não foi possível carregar os artigos."
-            );
-        } finally {
-            setCarregandoLista(false);
-        }
-    }
-
-    // Verifica rascunho local pendente ao abrir o painel
+    // Carrega categorias públicas uma única vez
     useEffect(() => {
-        try {
-            const bruto = localStorage.getItem(CHAVE_RASCUNHO_LOCAL);
-            if (bruto) {
-                const dados = JSON.parse(bruto) as RascunhoLocal;
-                if (dados.titulo?.trim() || extrairTextoDeHtml(dados.conteudo)) {
-                    setRascunhoPendente(dados);
-                }
-            }
-        } catch {
-            // Ignora JSON inválido
-        }
-
         listarCategorias()
             .then(setCategorias)
             .catch(() => {
                 // Usa CATEGORIAS_PADRAO
             });
-        void carregarArtigos();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    // Debounce da busca na listagem administrativa
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            const termo = busca.trim();
+            setBuscaDebounced((atual) => {
+                if (atual === termo) return atual;
+                setPagina(1);
+                return termo;
+            });
+        }, 300);
+
+        return () => window.clearTimeout(timer);
+    }, [busca]);
+
+    // Busca listagem paginada do admin no backend (sem conteudo)
+    useEffect(() => {
+        let cancelado = false;
+
+        if (!token) {
+            Promise.resolve().then(() => {
+                if (!cancelado) onNaoAutorizado();
+            });
+            return () => {
+                cancelado = true;
+            };
+        }
+
+        listarTodosArtigosAdmin(token, {
+            pagina,
+            porPagina: POR_PAGINA_ADMIN,
+            status: filtroStatus,
+            busca: buscaDebounced || undefined,
+        })
+            .then((resp) => {
+                if (cancelado) return;
+                if (resp.artigos.length === 0 && pagina > 1 && resp.total > 0) {
+                    setPagina((p) => Math.max(1, p - 1));
+                    return;
+                }
+                setArtigos(resp.artigos);
+                setTotalFiltrado(resp.total);
+                setResumoContadores(resp.resumo);
+                onResumoChange?.(resp.resumo);
+                setErro(null);
+                setChaveCarregada(chaveAtual);
+            })
+            .catch((err) => {
+                if (cancelado) return;
+                if (err instanceof Error && err.message === "Não autorizado") {
+                    onNaoAutorizado();
+                    return;
+                }
+                setErro(
+                    err instanceof Error
+                        ? err.message
+                        : "Não foi possível carregar os artigos."
+                );
+                setChaveCarregada(chaveAtual);
+            });
+
+        return () => {
+            cancelado = true;
+        };
+    }, [token, pagina, filtroStatus, buscaDebounced, reloadTick, chaveAtual, onNaoAutorizado, onResumoChange]);
 
     // Auto-save local enquanto cria um NOVO artigo
     useEffect(() => {
@@ -181,19 +238,6 @@ export default function SecaoArtigosAdmin({
 
         return () => window.clearTimeout(timer);
     }, [formularioAberto, editandoArtigo, titulo, resumo, conteudo, categoria, destaque]);
-
-    // Atualiza contadores no topo do PainelAdmin
-    useEffect(() => {
-        if (!onResumoChange) return;
-        const publicados = artigos.filter((a) => a.publicado).length;
-        const destaques = artigos.filter((a) => Boolean(a.destaque)).length;
-        onResumoChange({
-            total: artigos.length,
-            publicados,
-            rascunhos: artigos.length - publicados,
-            destaques,
-        });
-    }, [artigos, onResumoChange]);
 
     function limparCampos() {
         setEditandoArtigo(null);
@@ -235,25 +279,43 @@ export default function SecaoArtigosAdmin({
         setHoraAutoSave(null);
     }
 
-    function iniciarEdicao(artigo: ArtigoAdmin) {
-        setEditandoArtigo(artigo);
-        setAbaEstudio("escrever");
-        setTitulo(artigo.titulo);
-        setResumo(artigo.resumo ?? "");
-        setConteudo(artigo.conteudo);
-        setCategoria(
-            VALORES_CATEGORIA_VALIDOS.has(artigo.categoria)
-                ? (artigo.categoria as CategoriaArtigo)
-                : "Noticias"
-        );
-        setDestaque(Boolean(artigo.destaque));
-        setArquivoImagem(null);
-        setPreviewImagem(artigo.imagemCapa);
-        setHoraAutoSave(null);
+    async function iniciarEdicao(artigoResumo: ArtigoAdminResumo) {
+        if (!token) return onNaoAutorizado();
+        setCarregandoEdicaoId(artigoResumo.id);
         setErro(null);
         setMensagemSucesso(null);
-        setFormularioAberto(true);
-        window.scrollTo({ top: 0, behavior: "smooth" });
+
+        try {
+            const artigo = await buscarArtigoAdminPorId(artigoResumo.id, token);
+            setEditandoArtigo(artigo);
+            setAbaEstudio("escrever");
+            setTitulo(artigo.titulo);
+            setResumo(artigo.resumo ?? "");
+            setConteudo(artigo.conteudo);
+            setCategoria(
+                VALORES_CATEGORIA_VALIDOS.has(artigo.categoria)
+                    ? (artigo.categoria as CategoriaArtigo)
+                    : "Noticias"
+            );
+            setDestaque(Boolean(artigo.destaque));
+            setArquivoImagem(null);
+            setPreviewImagem(artigo.imagemCapa);
+            setHoraAutoSave(null);
+            setFormularioAberto(true);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        } catch (err) {
+            if (err instanceof Error && err.message === "Não autorizado") {
+                onNaoAutorizado();
+                return;
+            }
+            setErro(
+                err instanceof Error
+                    ? err.message
+                    : "Não foi possível abrir o artigo para edição."
+            );
+        } finally {
+            setCarregandoEdicaoId(null);
+        }
     }
 
     function pedirFecharFormulario() {
@@ -390,7 +452,7 @@ export default function SecaoArtigosAdmin({
 
                 limparCampos();
                 setFormularioAberto(false);
-                await carregarArtigos();
+                setReloadTick((t) => t + 1);
             } catch (err) {
                 if (err instanceof Error && err.message === "Não autorizado") {
                     onNaoAutorizado();
@@ -401,7 +463,6 @@ export default function SecaoArtigosAdmin({
                 setAcaoSalvando(null);
             }
         },
-        // eslint-disable-next-line react-hooks/exhaustive-deps
         [
             token,
             titulo,
@@ -430,19 +491,17 @@ export default function SecaoArtigosAdmin({
         return () => window.removeEventListener("keydown", aoAtalhoSalvar);
     }, [formularioAberto, acaoSalvando, editandoArtigo, salvarArtigo]);
 
-    async function handleAlternarPublicado(artigo: ArtigoAdmin) {
+    async function handleAlternarPublicado(artigo: ArtigoAdminResumo) {
         if (!token) return onNaoAutorizado();
         setErro(null);
 
         try {
-            const atualizado = await atualizarArtigo(
+            await atualizarArtigo(
                 artigo.id,
                 { publicado: !artigo.publicado },
                 token
             );
-            setArtigos((lista) =>
-                lista.map((item) => (item.id === artigo.id ? atualizado : item))
-            );
+            setReloadTick((t) => t + 1);
         } catch (err) {
             if (err instanceof Error && err.message === "Não autorizado") {
                 onNaoAutorizado();
@@ -456,19 +515,17 @@ export default function SecaoArtigosAdmin({
         }
     }
 
-    async function handleAlternarDestaque(artigo: ArtigoAdmin) {
+    async function handleAlternarDestaque(artigo: ArtigoAdminResumo) {
         if (!token) return onNaoAutorizado();
         setErro(null);
 
         try {
-            const atualizado = await atualizarArtigo(
+            await atualizarArtigo(
                 artigo.id,
                 { destaque: !artigo.destaque },
                 token
             );
-            setArtigos((lista) =>
-                lista.map((item) => (item.id === artigo.id ? atualizado : item))
-            );
+            setReloadTick((t) => t + 1);
         } catch (err) {
             if (err instanceof Error && err.message === "Não autorizado") {
                 onNaoAutorizado();
@@ -482,7 +539,7 @@ export default function SecaoArtigosAdmin({
         }
     }
 
-    async function handleExcluir(artigo: ArtigoAdmin) {
+    async function handleExcluir(artigo: ArtigoAdminResumo) {
         if (!token) return onNaoAutorizado();
         if (
             !window.confirm(
@@ -495,12 +552,12 @@ export default function SecaoArtigosAdmin({
 
         try {
             await excluirArtigo(artigo.id, token);
-            setArtigos((lista) => lista.filter((item) => item.id !== artigo.id));
             if (editandoArtigo?.id === artigo.id) {
                 limparCampos();
                 setFormularioAberto(false);
             }
             setMensagemSucesso("Artigo excluído.");
+            setReloadTick((t) => t + 1);
         } catch (err) {
             if (err instanceof Error && err.message === "Não autorizado") {
                 onNaoAutorizado();
@@ -510,21 +567,7 @@ export default function SecaoArtigosAdmin({
         }
     }
 
-    const artigosFiltrados = useMemo(() => {
-        const termo = busca.trim().toLowerCase();
-        return artigos.filter((a) => {
-            if (filtroStatus === "publicados" && !a.publicado) return false;
-            if (filtroStatus === "rascunhos" && a.publicado) return false;
-            if (filtroStatus === "destaques" && !a.destaque) return false;
-
-            if (termo) {
-                const noTitulo = a.titulo.toLowerCase().includes(termo);
-                const noResumo = (a.resumo ?? "").toLowerCase().includes(termo);
-                if (!noTitulo && !noResumo) return false;
-            }
-            return true;
-        });
-    }, [artigos, filtroStatus, busca]);
+    const totalPaginas = Math.max(1, Math.ceil(totalFiltrado / POR_PAGINA_ADMIN));
 
     const slugPrevia = editandoArtigo?.slug ?? gerarSlugPrevia(titulo);
     const dataHojeFormatada = formatarData(new Date().toISOString());
@@ -972,25 +1015,28 @@ export default function SecaoArtigosAdmin({
                     <div className="flex flex-wrap gap-[8px]">
                         {(
                             [
-                                { id: "todos", rotulo: `Todos (${artigos.length})` },
+                                { id: "todos", rotulo: `Todos (${resumoContadores.total})` },
                                 {
                                     id: "publicados",
-                                    rotulo: `Publicados (${artigos.filter((a) => a.publicado).length})`,
+                                    rotulo: `Publicados (${resumoContadores.publicados})`,
                                 },
                                 {
                                     id: "rascunhos",
-                                    rotulo: `Rascunhos (${artigos.filter((a) => !a.publicado).length})`,
+                                    rotulo: `Rascunhos (${resumoContadores.rascunhos})`,
                                 },
                                 {
                                     id: "destaques",
-                                    rotulo: `Destaques (${artigos.filter((a) => Boolean(a.destaque)).length})`,
+                                    rotulo: `Destaques (${resumoContadores.destaques})`,
                                 },
                             ] as Array<{ id: FiltroStatusArtigo; rotulo: string }>
                         ).map((aba) => (
                             <button
                                 key={aba.id}
                                 type="button"
-                                onClick={() => setFiltroStatus(aba.id)}
+                                onClick={() => {
+                                    setFiltroStatus(aba.id);
+                                    setPagina(1);
+                                }}
                                 className={`px-[14px] py-[7px] rounded-full text-[13px] font-bold transition-colors cursor-pointer ${
                                     filtroStatus === aba.id
                                         ? "bg-marrom-escuro text-branco"
@@ -1013,7 +1059,7 @@ export default function SecaoArtigosAdmin({
 
                 {carregandoLista ? (
                     <p className="text-marrom-escuro">Carregando artigos...</p>
-                ) : artigos.length === 0 ? (
+                ) : resumoContadores.total === 0 ? (
                     <div className="text-center py-[28px] text-cinza-escuro">
                         <p className="mb-[12px]">Nenhum artigo cadastrado ainda.</p>
                         {!formularioAberto && (
@@ -1026,113 +1072,147 @@ export default function SecaoArtigosAdmin({
                             </button>
                         )}
                     </div>
-                ) : artigosFiltrados.length === 0 ? (
+                ) : artigos.length === 0 ? (
                     <p className="text-cinza-escuro">
                         Nenhum artigo encontrado para o filtro selecionado.
                     </p>
                 ) : (
-                    <ul className="flex flex-col gap-[12px] list-none p-0 m-0">
-                        {artigosFiltrados.map((artigo) => (
-                            <li
-                                key={artigo.id}
-                                className="flex flex-col md:flex-row md:items-center justify-between gap-[14px] p-[16px] rounded-[10px] bg-branco-amarelado/80 border border-marrom-claro/20"
-                            >
-                                <div className="flex items-start gap-[14px] min-w-0">
-                                    {artigo.imagemCapa && (
-                                        <img
-                                            src={artigo.imagemCapa}
-                                            alt={artigo.titulo}
-                                            className="w-[72px] h-[56px] object-cover rounded-[6px] flex-shrink-0 hidden sm:block"
-                                        />
-                                    )}
+                    <>
+                        <ul className="flex flex-col gap-[12px] list-none p-0 m-0">
+                            {artigos.map((artigo) => (
+                                <li
+                                    key={artigo.id}
+                                    className="flex flex-col md:flex-row md:items-center justify-between gap-[14px] p-[16px] rounded-[10px] bg-branco-amarelado/80 border border-marrom-claro/20"
+                                >
+                                    <div className="flex items-start gap-[14px] min-w-0">
+                                        {artigo.imagemCapa && (
+                                            <img
+                                                src={artigo.imagemCapa}
+                                                alt={artigo.titulo}
+                                                className="w-[72px] h-[56px] object-cover rounded-[6px] flex-shrink-0 hidden sm:block"
+                                            />
+                                        )}
 
-                                    <div className="min-w-0">
-                                        <div className="flex flex-wrap items-center gap-[8px] mb-[4px]">
-                                            <span
-                                                className={`px-[8px] py-[2px] rounded-full text-[11px] font-bold uppercase ${
-                                                    artigo.publicado
-                                                        ? "bg-green-700 text-white"
-                                                        : "bg-gray-500 text-white"
-                                                }`}
-                                            >
-                                                {artigo.publicado ? "Publicado" : "Rascunho"}
-                                            </span>
-
-                                            <span className="px-[8px] py-[2px] rounded-full bg-branco text-marrom-escuro border border-marrom-claro/30 text-[11px] font-bold uppercase">
-                                                {ROTULOS_POR_VALOR[artigo.categoria] ??
-                                                    artigo.categoria}
-                                            </span>
-
-                                            {artigo.destaque && (
-                                                <span className="px-[8px] py-[2px] rounded-full bg-mostarda text-marrom-escuro text-[11px] font-bold uppercase">
-                                                    Destaque
+                                        <div className="min-w-0">
+                                            <div className="flex flex-wrap items-center gap-[8px] mb-[4px]">
+                                                <span
+                                                    className={`px-[8px] py-[2px] rounded-full text-[11px] font-bold uppercase ${
+                                                        artigo.publicado
+                                                            ? "bg-green-700 text-white"
+                                                            : "bg-gray-500 text-white"
+                                                    }`}
+                                                >
+                                                    {artigo.publicado ? "Publicado" : "Rascunho"}
                                                 </span>
-                                            )}
+
+                                                <span className="px-[8px] py-[2px] rounded-full bg-branco text-marrom-escuro border border-marrom-claro/30 text-[11px] font-bold uppercase">
+                                                    {ROTULOS_POR_VALOR[artigo.categoria] ??
+                                                        artigo.categoria}
+                                                </span>
+
+                                                {artigo.destaque && (
+                                                    <span className="px-[8px] py-[2px] rounded-full bg-mostarda text-marrom-escuro text-[11px] font-bold uppercase">
+                                                        Destaque
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            <h4 className="text-marrom-escuro font-bold text-[17px] leading-snug">
+                                                {artigo.titulo}
+                                            </h4>
+
+                                            <p className="text-[12px] text-cinza-escuro mt-[2px]">
+                                                {artigo.dataPublicacao
+                                                    ? `Publicado em ${formatarData(artigo.dataPublicacao)}`
+                                                    : `Criado em ${formatarData(artigo.criadoEm)}`}
+                                            </p>
                                         </div>
-
-                                        <h4 className="text-marrom-escuro font-bold text-[17px] leading-snug">
-                                            {artigo.titulo}
-                                        </h4>
-
-                                        <p className="text-[12px] text-cinza-escuro mt-[2px]">
-                                            {artigo.dataPublicacao
-                                                ? `Publicado em ${formatarData(artigo.dataPublicacao)}`
-                                                : `Criado em ${formatarData(artigo.criadoEm)}`}
-                                        </p>
                                     </div>
-                                </div>
 
-                                <div className="flex flex-wrap items-center gap-[8px] flex-shrink-0">
-                                    {artigo.publicado && (
-                                        <Link
-                                            to={`/artigos/${artigo.slug}`}
-                                            target="_blank"
-                                            className="px-[11px] py-[6px] rounded-[6px] text-[13px] font-bold border border-marrom-escuro/25 text-marrom-escuro hover:bg-marrom-escuro/10"
+                                    <div className="flex flex-wrap items-center gap-[8px] flex-shrink-0">
+                                        {artigo.publicado && (
+                                            <Link
+                                                to={`/artigos/${artigo.slug}`}
+                                                target="_blank"
+                                                className="px-[11px] py-[6px] rounded-[6px] text-[13px] font-bold border border-marrom-escuro/25 text-marrom-escuro hover:bg-marrom-escuro/10"
+                                            >
+                                                Ver
+                                            </Link>
+                                        )}
+
+                                        <button
+                                            type="button"
+                                            disabled={carregandoEdicaoId === artigo.id}
+                                            onClick={() => void iniciarEdicao(artigo)}
+                                            className="px-[12px] py-[6px] rounded-[6px] text-[13px] font-bold bg-mostarda/45 text-marrom-escuro hover:bg-mostarda disabled:opacity-60 cursor-pointer"
                                         >
-                                            Ver
-                                        </Link>
-                                    )}
+                                            {carregandoEdicaoId === artigo.id
+                                                ? "Abrindo..."
+                                                : "Editar"}
+                                        </button>
 
+                                        <button
+                                            type="button"
+                                            onClick={() => handleAlternarPublicado(artigo)}
+                                            className="px-[12px] py-[6px] rounded-[6px] text-[13px] font-bold border border-marrom-escuro/30 text-marrom-escuro hover:bg-marrom-escuro/10 cursor-pointer"
+                                        >
+                                            {artigo.publicado ? "Despublicar" : "Publicar"}
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => handleAlternarDestaque(artigo)}
+                                            title="Alternar destaque"
+                                            className={`px-[10px] py-[6px] rounded-[6px] text-[13px] font-bold cursor-pointer ${
+                                                artigo.destaque
+                                                    ? "bg-mostarda text-marrom-escuro"
+                                                    : "border border-marrom-escuro/25 text-marrom-escuro hover:bg-mostarda/25"
+                                            }`}
+                                        >
+                                            <i className="fa-solid fa-star"></i>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => handleExcluir(artigo)}
+                                            className="px-[12px] py-[6px] rounded-[6px] text-[13px] font-bold bg-red-600 text-white hover:bg-red-700 cursor-pointer"
+                                        >
+                                            Excluir
+                                        </button>
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+
+                        {totalPaginas > 1 && (
+                            <div className="flex flex-wrap items-center justify-between gap-[12px] pt-[12px] border-t border-marrom-claro/20">
+                                <span className="text-[13px] text-cinza-escuro">
+                                    Página {pagina} de {totalPaginas} ({totalFiltrado}{" "}
+                                    {totalFiltrado === 1 ? "artigo" : "artigos"})
+                                </span>
+                                <div className="flex items-center gap-[8px]">
                                     <button
                                         type="button"
-                                        onClick={() => iniciarEdicao(artigo)}
-                                        className="px-[12px] py-[6px] rounded-[6px] text-[13px] font-bold bg-mostarda/45 text-marrom-escuro hover:bg-mostarda cursor-pointer"
+                                        disabled={pagina <= 1}
+                                        onClick={() => setPagina((p) => Math.max(1, p - 1))}
+                                        className="px-[14px] py-[7px] rounded-[7px] border border-marrom-escuro/30 text-marrom-escuro text-[13px] font-bold hover:bg-marrom-escuro/10 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                                     >
-                                        Editar
+                                        Anterior
                                     </button>
-
                                     <button
                                         type="button"
-                                        onClick={() => handleAlternarPublicado(artigo)}
-                                        className="px-[12px] py-[6px] rounded-[6px] text-[13px] font-bold border border-marrom-escuro/30 text-marrom-escuro hover:bg-marrom-escuro/10 cursor-pointer"
+                                        disabled={pagina >= totalPaginas}
+                                        onClick={() =>
+                                            setPagina((p) => Math.min(totalPaginas, p + 1))
+                                        }
+                                        className="px-[14px] py-[7px] rounded-[7px] border border-marrom-escuro/30 text-marrom-escuro text-[13px] font-bold hover:bg-marrom-escuro/10 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                                     >
-                                        {artigo.publicado ? "Despublicar" : "Publicar"}
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        onClick={() => handleAlternarDestaque(artigo)}
-                                        title="Alternar destaque"
-                                        className={`px-[10px] py-[6px] rounded-[6px] text-[13px] font-bold cursor-pointer ${
-                                            artigo.destaque
-                                                ? "bg-mostarda text-marrom-escuro"
-                                                : "border border-marrom-escuro/25 text-marrom-escuro hover:bg-mostarda/25"
-                                        }`}
-                                    >
-                                        <i className="fa-solid fa-star"></i>
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        onClick={() => handleExcluir(artigo)}
-                                        className="px-[12px] py-[6px] rounded-[6px] text-[13px] font-bold bg-red-600 text-white hover:bg-red-700 cursor-pointer"
-                                    >
-                                        Excluir
+                                        Próxima
                                     </button>
                                 </div>
-                            </li>
-                        ))}
-                    </ul>
+                            </div>
+                        )}
+                    </>
                 )}
             </section>
         </div>

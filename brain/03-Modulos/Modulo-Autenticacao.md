@@ -3,7 +3,7 @@ tipo: modulo
 projeto: api-paroquia-sf
 status: ativo
 criado: 2026-12-15
-atualizado: 2026-12-15
+atualizado: 2026-12-22
 tags:
   - projeto/api-paroquia-sf
   - tipo/modulo
@@ -27,8 +27,11 @@ Proteger o acesso ao Painel Administrativo (`/admin`) e endurecer a superfície 
   - `backend/api/index.ts` — oculta `mensagem` interna e `stack` quando `NODE_ENV === 'production'`.
   - `backend/prisma/seed.ts` — seed seguro lendo `SEED_ADMIN_EMAIL`, `SEED_ADMIN_SENHA` e `SEED_ADMIN_NOME` (sem credenciais hardcoded).
   - `backend/.env.example` — documentação de todas as variáveis de ambiente.
+  - `backend/tests/auth.test.ts` — testes automatizados de login, rate limit e troca de senha.
 - **Frontend**:
   - `src/api/auth.ts` — funções `login()` e `alterarSenha()`.
+  - `src/context/AuthContext.tsx` e `src/context/useAuth.ts` — provider e hook separados para compatibilidade com React Refresh.
+  - `src/components/admin/RotaProtegida.tsx` e `src/pages/admin/Login.tsx`.
   - `src/components/admin/ModalAlterarSenha.tsx` — modal de troca de senha com validação client-side e feedback.
   - `src/pages/admin/PainelAdmin.tsx` — botão **"Alterar senha"** no cabeçalho do painel.
 
@@ -50,4 +53,5 @@ Proteger o acesso ao Painel Administrativo (`/admin`) e endurecer a superfície 
   - `500` → em produção devolve `{ erro: 'Erro interno' }` (log completo fica apenas no servidor).
 
 ## Histórico Recente
+- **2026-12-22 ([[2026-12-22-Sessao-04]])**: Extraído `useAuth`/`AuthContext` para `src/context/useAuth.ts` (`react-refresh/only-export-components`), recriado `backend/.env.example` e adicionada suíte de testes em `backend/tests/auth.test.ts`.
 - **2026-12-15 ([[2026-12-15-Sessao-02]])**: Implementados todos os itens de segurança do item 7 de [[Ideias-Futuras]], incluindo `prisma/seed.ts`, CORS restrito, rate limit, `PUT /auth/senha` e modal no Painel Admin.

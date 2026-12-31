@@ -18,38 +18,35 @@ export default function IgrejaDetalhe({ slugFixo }: IgrejaDetalheProps) {
         [slug]
     );
 
-    const [igreja, setIgreja] = useState<IgrejaCompleta | null>(referenciaLocal);
-    const [carregando, setCarregando] = useState(!referenciaLocal);
-    const [naoEncontrada, setNaoEncontrada] = useState(false);
+    const [resultadoApi, setResultadoApi] = useState<{
+        slug: string;
+        igreja: IgrejaCompleta | null;
+        naoEncontrada: boolean;
+    } | null>(null);
+
+    const respostaAtual = resultadoApi?.slug === slug ? resultadoApi : null;
+    const igreja = respostaAtual?.igreja ?? referenciaLocal;
+    const carregando = Boolean(slug) && !respostaAtual && !referenciaLocal;
+    const naoEncontrada = Boolean(respostaAtual?.naoEncontrada) && !referenciaLocal;
 
     useEffect(() => {
         if (!slug) return;
         let cancelado = false;
 
-        setIgreja(referenciaLocal);
-        setNaoEncontrada(false);
-        setCarregando(!referenciaLocal);
-
         buscarIgrejaPorSlug(slug)
             .then((dados) => {
                 if (cancelado) return;
-                setIgreja(dados);
-                setNaoEncontrada(false);
+                setResultadoApi({ slug, igreja: dados, naoEncontrada: false });
             })
             .catch(() => {
                 if (cancelado) return;
-                if (!referenciaLocal) {
-                    setNaoEncontrada(true);
-                }
-            })
-            .finally(() => {
-                if (!cancelado) setCarregando(false);
+                setResultadoApi({ slug, igreja: null, naoEncontrada: true });
             });
 
         return () => {
             cancelado = true;
         };
-    }, [slug, referenciaLocal]);
+    }, [slug]);
 
     if (carregando && !igreja) {
         return (

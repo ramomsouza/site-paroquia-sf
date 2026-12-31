@@ -3,7 +3,7 @@ tipo: modulo
 projeto: api-paroquia-sf
 status: ativo
 criado: 2026-12-10
-atualizado: 2026-12-10
+atualizado: 2026-12-22
 tags:
   - projeto/api-paroquia-sf
   - tipo/modulo
@@ -24,3 +24,6 @@ Gerenciar os cards de **"Nossas Igrejas"** na **Home** e as páginas individuais
 - `src/types/igreja.ts` (`IGREJAS_REFERENCIA` com as 12 comunidades originais), `src/api/igrejas.ts`
 - `src/components/admin/SecaoIgrejasAdmin.tsx` → aba **Igrejas e Capelas** dentro do `/admin`
 - `src/pages/IgrejaDetalhe.tsx`, `src/pages/Home.tsx`, `src/routes.tsx`
+
+## Histórico
+- **2026-12-22** ([[2026-12-22-Sessao-04]]): migration `20261210233000_padres_e_igrejas` aplicada no Supabase e erros de ESLint corrigidos em `src/components/admin/SecaoIgrejasAdmin.tsx` e `src/pages/IgrejaDetalhe.tsx`.

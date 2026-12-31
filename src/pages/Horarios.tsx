@@ -25,7 +25,6 @@ export default function Horarios() {
 
     useEffect(() => {
         let cancelado = false;
-        setCarregando(true);
 
         listarHorarios({ semanaCompleta: true })
             .then((data) => {

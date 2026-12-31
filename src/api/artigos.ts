@@ -6,6 +6,8 @@ import type {
   CategoriaOption,
   CriarArtigoInput,
   FiltrosArtigos,
+  FiltrosArtigosAdmin,
+  ListaArtigosAdminResponse,
   ListaArtigosResponse,
 } from '../types/artigo';
 
@@ -64,8 +66,25 @@ export async function buscarArtigoPorSlug(slug: string): Promise<Artigo> {
 
 // ---------- Rotas de admin (exigem token JWT) ----------
 
-export async function listarTodosArtigosAdmin(token: string): Promise<ArtigoAdmin[]> {
-  const res = await fetch(`${API_URL}/artigos/admin/todos`, {
+export async function listarTodosArtigosAdmin(
+  token: string,
+  filtros: FiltrosArtigosAdmin = {}
+): Promise<ListaArtigosAdminResponse> {
+  const params = new URLSearchParams();
+  params.set('pagina', String(filtros.pagina ?? 1));
+  params.set('porPagina', String(filtros.porPagina ?? 15));
+
+  if (filtros.status && filtros.status !== 'todos') {
+    params.set('status', filtros.status);
+  }
+  if (filtros.categoria) {
+    params.set('categoria', filtros.categoria);
+  }
+  if (filtros.busca && filtros.busca.trim().length > 0) {
+    params.set('busca', filtros.busca.trim());
+  }
+
+  const res = await fetch(`${API_URL}/artigos/admin/todos?${params.toString()}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
 
@@ -73,6 +92,21 @@ export async function listarTodosArtigosAdmin(token: string): Promise<ArtigoAdmi
   if (!res.ok) {
     const corpo = await res.json().catch(() => null);
     throw new Error(corpo?.erro ?? 'Não foi possível carregar os artigos.');
+  }
+
+  return res.json();
+}
+
+export async function buscarArtigoAdminPorId(id: string, token: string): Promise<ArtigoAdmin> {
+  const res = await fetch(`${API_URL}/artigos/admin/${id}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  if (res.status === 401) throw new Error('Não autorizado');
+  if (res.status === 404) throw new Error('Artigo não encontrado.');
+  if (!res.ok) {
+    const corpo = await res.json().catch(() => null);
+    throw new Error(corpo?.erro ?? 'Não foi possível carregar o artigo.');
   }
 
   return res.json();

@@ -50,7 +50,6 @@ export default function HorariosSemanaCarousel() {
     // Carrega toda a semana uma única vez e filtra instantaneamente no cliente
     useEffect(() => {
         let cancelado = false;
-        setCarregando(true);
 
         listarHorarios({ semanaCompleta: true })
             .then((res) => {

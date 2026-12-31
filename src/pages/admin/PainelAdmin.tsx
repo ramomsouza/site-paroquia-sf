@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/useAuth";
 import SecaoArtigosAdmin, {
     type ResumoArtigosAdmin,
 } from "../../components/admin/SecaoArtigosAdmin";

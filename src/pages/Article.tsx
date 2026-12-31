@@ -19,8 +19,13 @@ export default function Article() {
     const [buscaAtiva, setBuscaAtiva] = useState("");
     const [pagina, setPagina] = useState(1);
     const [total, setTotal] = useState(0);
-    const [carregando, setCarregando] = useState(true);
-    const [erro, setErro] = useState<string | null>(null);
+    const [chaveCarregada, setChaveCarregada] = useState<string | null>(null);
+    const [erroApi, setErroApi] = useState<{ chave: string; mensagem: string } | null>(null);
+    const [erroValidacao, setErroValidacao] = useState<string | null>(null);
+
+    const chaveAtual = `${pagina}|${categoriaSelecionada}|${buscaAtiva}`;
+    const carregando = chaveCarregada !== chaveAtual;
+    const erro = erroValidacao ?? (erroApi?.chave === chaveAtual ? erroApi.mensagem : null);
 
     useEffect(() => {
         listarCategorias()
@@ -31,8 +36,7 @@ export default function Article() {
     }, []);
 
     useEffect(() => {
-        setCarregando(true);
-        setErro(null);
+        let cancelado = false;
 
         listarArtigos({
             pagina,
@@ -40,14 +44,28 @@ export default function Article() {
             busca: buscaAtiva || undefined,
         })
             .then((data) => {
+                if (cancelado) return;
                 setArtigos((atuais) => (pagina === 1 ? data.artigos : [...atuais, ...data.artigos]));
                 setTotal(data.total);
+                setErroApi(null);
+                setChaveCarregada(chaveAtual);
             })
-            .catch((err) => setErro(err.message))
-            .finally(() => setCarregando(false));
-    }, [pagina, categoriaSelecionada, buscaAtiva]);
+            .catch((err) => {
+                if (cancelado) return;
+                setErroApi({
+                    chave: chaveAtual,
+                    mensagem: err instanceof Error ? err.message : "Erro ao carregar artigos.",
+                });
+                setChaveCarregada(chaveAtual);
+            });
+
+        return () => {
+            cancelado = true;
+        };
+    }, [pagina, categoriaSelecionada, buscaAtiva, chaveAtual]);
 
     function handleSelecionarCategoria(cat: CategoriaArtigo | "") {
+        setErroValidacao(null);
         setCategoriaSelecionada(cat);
         setPagina(1);
     }
@@ -56,15 +74,16 @@ export default function Article() {
         e.preventDefault();
         const texto = campoBusca.trim();
         if (texto.length === 1) {
-            setErro("Digite pelo menos 2 letras para buscar.");
+            setErroValidacao("Digite pelo menos 2 letras para buscar.");
             return;
         }
-        setErro(null);
+        setErroValidacao(null);
         setBuscaAtiva(texto);
         setPagina(1);
     }
 
     function limparFiltros() {
+        setErroValidacao(null);
         setCategoriaSelecionada("");
         setCampoBusca("");
         setBuscaAtiva("");

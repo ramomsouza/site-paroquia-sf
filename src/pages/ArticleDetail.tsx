@@ -13,21 +13,40 @@ const ROTULOS_POR_VALOR = Object.fromEntries(
 
 export default function ArticleDetail() {
     const { slug } = useParams<{ slug: string }>();
-    const [artigo, setArtigo] = useState<Artigo | null>(null);
-    const [carregando, setCarregando] = useState(true);
-    const [erro, setErro] = useState<string | null>(null);
+    const [resultado, setResultado] = useState<{
+        slug: string;
+        artigo: Artigo | null;
+        erro: string | null;
+    } | null>(null);
+
+    const respostaAtual = slug && resultado?.slug === slug ? resultado : null;
+    const carregando = Boolean(slug) && !respostaAtual;
+    const artigo = respostaAtual?.artigo ?? null;
+    const erro = respostaAtual?.erro ?? null;
 
     useEffect(() => {
         if (!slug) return;
-
-        setCarregando(true);
-        setErro(null);
-        setArtigo(null);
+        let cancelado = false;
 
         buscarArtigoPorSlug(slug)
-            .then(setArtigo)
-            .catch((err) => setErro(err.message))
-            .finally(() => setCarregando(false));
+            .then((dados) => {
+                if (!cancelado) {
+                    setResultado({ slug, artigo: dados, erro: null });
+                }
+            })
+            .catch((err) => {
+                if (!cancelado) {
+                    setResultado({
+                        slug,
+                        artigo: null,
+                        erro: err instanceof Error ? err.message : "Erro ao carregar artigo.",
+                    });
+                }
+            });
+
+        return () => {
+            cancelado = true;
+        };
     }, [slug]);
 
     return (

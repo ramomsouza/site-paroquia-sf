@@ -23,7 +23,7 @@ import { igrejaRoutes } from './routes/igrejas.routes.js';
 
 export async function buildApp() {
   const app = Fastify({
-    logger: true,
+    logger: process.env.NODE_ENV !== 'test',
     trustProxy: true,
   }).withTypeProvider<ZodTypeProvider>();
 

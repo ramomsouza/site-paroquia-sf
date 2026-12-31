@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate, Link, Navigate } from "react-router-dom";
 import { login as loginRequest } from "../../api/auth";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/useAuth";
 
 // IMPORTAÇÃO DAS LOGOS (Altere o nome dos arquivos para os nomes reais que estão na sua pasta)
 import logoParoquia from "../../assets/logo.png";
