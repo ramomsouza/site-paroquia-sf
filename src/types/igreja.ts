@@ -107,7 +107,7 @@ export function obterUrlPaginaIgreja(slug: string): string {
 export const IGREJAS_REFERENCIA: IgrejaCompleta[] = [
   {
     id: 'ref-matriz',
-    nome: 'Matriz São Fidélis',
+    nome: 'Igreja Matriz de São Fidélis',
     slug: 'matriz',
     resumoCard: 'Santuário histórico e coração de nossa paróquia.',
     descricao:

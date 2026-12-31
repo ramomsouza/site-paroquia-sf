@@ -42,6 +42,7 @@ export interface ArtigoAdmin {
   publicado: boolean;
   destaque?: boolean;
   autorId: string | null;
+  eventoId?: string | null;
   dataPublicacao: string | null;
   criadoEm: string;
   atualizadoEm: string;
@@ -105,12 +106,13 @@ export interface FiltrosArtigos {
 // Dados enviados ao criar um artigo (POST /api/artigos, rota de admin)
 export interface CriarArtigoInput {
   titulo: string;
-  resumo?: string;
+  resumo?: string | null;
   conteudo: string;
-  imagemCapa?: string;
+  imagemCapa?: string | null;
   categoria: CategoriaArtigo;
   publicado: boolean;
   destaque?: boolean;
+  eventoId?: string | null;
 }
 
 // Dados enviados ao editar um artigo (PUT /api/artigos/:id, rota de admin)

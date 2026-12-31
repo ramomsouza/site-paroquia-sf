@@ -7,6 +7,7 @@ import { removerImagemDoStorage } from '../lib/storage.js';
 import { erroResponseSchema } from '../schemas/common.schema.js';
 import {
   artigoIdParamsSchema,
+  artigoPublicoSchema,
   artigoSchema,
   artigoSlugParamsSchema,
   atualizarArtigoBodySchema,
@@ -19,8 +20,11 @@ import {
   CATEGORIAS_ARTIGO,
   ROTULOS_CATEGORIAS,
 } from '../schemas/artigo.schema.js';
-import { gerarSlug } from '../utils/slugify.js';
+import { sanitizarConteudoHtml } from '../utils/sanitizeHtml.js';
+import { anexarSufixoSlug, gerarSlug } from '../utils/slugify.js';
 import type { Prisma } from '@prisma/client';
+
+const SLUGS_RESERVADOS_ARTIGO = new Set(['categorias', 'admin']);
 
 // Campos retornados na listagem pública (evita mandar o "conteudo" inteiro)
 const CAMPOS_LISTA = {
@@ -78,7 +82,7 @@ export async function articleRoutes(app: FastifyInstance) {
         prisma.artigo.findMany({
           where,
           select: CAMPOS_LISTA,
-          orderBy: { dataPublicacao: 'desc' },
+          orderBy: [{ dataPublicacao: { sort: 'desc', nulls: 'last' } }, { criadoEm: 'desc' }],
           skip: (pagina - 1) * porPagina,
           take: porPagina,
         }),
@@ -97,13 +101,13 @@ export async function articleRoutes(app: FastifyInstance) {
     async () => CATEGORIAS_ARTIGO.map((valor) => ({ valor, rotulo: ROTULOS_CATEGORIAS[valor] }))
   );
 
-  // Artigo único por slug — usado na página do artigo
+  // Artigo único por slug — usado na página do artigo (omite autorId)
   server.get(
     '/:slug',
     {
       schema: {
         params: artigoSlugParamsSchema,
-        response: { 200: artigoSchema, 404: erroResponseSchema },
+        response: { 200: artigoPublicoSchema, 404: erroResponseSchema },
       },
     },
     async (request, reply) => {
@@ -115,7 +119,11 @@ export async function articleRoutes(app: FastifyInstance) {
         return reply.code(404).send({ erro: 'Artigo não encontrado' });
       }
 
-      return artigo;
+      const { autorId: _autorId, ...publico } = artigo;
+      return {
+        ...publico,
+        conteudo: sanitizarConteudoHtml(publico.conteudo),
+      };
     }
   );
 
@@ -204,22 +212,39 @@ export async function articleRoutes(app: FastifyInstance) {
       },
     },
     async (request, reply) => {
-      const { titulo, resumo, conteudo, imagemCapa, categoria, publicado, destaque } = request.body;
+      const {
+        titulo,
+        resumo,
+        conteudo,
+        imagemCapa,
+        categoria,
+        publicado,
+        destaque,
+        eventoId,
+      } = request.body;
 
-      let slug = gerarSlug(titulo);
+      const conteudoLimpo = sanitizarConteudoHtml(conteudo);
+      if (!conteudoLimpo.trim()) {
+        return reply.code(400).send({ erro: 'Conteúdo é obrigatório' });
+      }
+
+      let slug = gerarSlug(titulo, 230);
       const existente = await prisma.artigo.findUnique({ where: { slug } });
-      if (existente) slug = `${slug}-${Date.now()}`;
+      if (existente || SLUGS_RESERVADOS_ARTIGO.has(slug)) {
+        slug = anexarSufixoSlug(slug, 250);
+      }
 
       const artigo = await prisma.artigo.create({
         data: {
           titulo,
           slug,
-          resumo,
-          conteudo,
-          imagemCapa,
+          resumo: resumo ?? null,
+          conteudo: conteudoLimpo,
+          imagemCapa: imagemCapa ?? null,
           categoria,
           publicado,
           destaque,
+          eventoId: eventoId ?? null,
           autorId: request.user.id,
           dataPublicacao: publicado ? new Date() : null,
         },
@@ -236,28 +261,41 @@ export async function articleRoutes(app: FastifyInstance) {
       schema: {
         params: artigoIdParamsSchema,
         body: atualizarArtigoBodySchema,
-        response: { 200: artigoSchema, 404: erroResponseSchema },
+        response: { 200: artigoSchema, 400: erroResponseSchema, 404: erroResponseSchema },
       },
     },
     async (request, reply) => {
       const { id } = request.params;
-      const dados = request.body;
+      const dados = { ...request.body };
 
       const atual = await prisma.artigo.findUnique({ where: { id } });
       if (!atual) return reply.code(404).send({ erro: 'Artigo não encontrado' });
 
-      // Define a data de publicação só na primeira vez que o artigo é publicado
-      const vaiPublicarAgora = !atual.publicado && dados.publicado === true;
+      if (dados.conteudo !== undefined) {
+        const conteudoLimpo = sanitizarConteudoHtml(dados.conteudo);
+        if (!conteudoLimpo.trim()) {
+          return reply.code(400).send({ erro: 'Conteúdo é obrigatório' });
+        }
+        dados.conteudo = conteudoLimpo;
+      }
+
+      // Define a data de publicação apenas na primeira vez que o artigo é publicado
+      const vaiPublicarPrimeiraVez =
+        !atual.publicado && dados.publicado === true && !atual.dataPublicacao;
 
       const artigo = await prisma.artigo.update({
         where: { id },
         data: {
           ...dados,
-          dataPublicacao: vaiPublicarAgora ? new Date() : undefined,
+          dataPublicacao: vaiPublicarPrimeiraVez ? new Date() : undefined,
         },
       });
 
-      if (atual.imagemCapa && dados.imagemCapa && dados.imagemCapa !== atual.imagemCapa) {
+      if (
+        atual.imagemCapa &&
+        dados.imagemCapa !== undefined &&
+        dados.imagemCapa !== atual.imagemCapa
+      ) {
         await removerImagemDoStorage(atual.imagemCapa, request.log);
       }
 

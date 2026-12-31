@@ -12,14 +12,17 @@ const mockState = instalarMocks();
 describe('Rotas de horários (/api/horarios)', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
   let token: string;
+  let adminId: string;
 
   before(async () => {
     app = await buildApp();
     await app.ready();
+    adminId = randomUUID();
     token = app.jwt.sign({
-      id: randomUUID(),
+      id: adminId,
       nome: 'Admin Teste',
       email: 'admin@paroquia.test',
+      tokenVersion: 0,
     });
   });
 
@@ -29,6 +32,14 @@ describe('Rotas de horários (/api/horarios)', () => {
 
   beforeEach(() => {
     mockState.resetar();
+    mockState.admins.push({
+      id: adminId,
+      nome: 'Admin Teste',
+      email: 'admin@paroquia.test',
+      senhaHash: 'hash',
+      tokenVersion: 0,
+      criadoEm: new Date(),
+    });
   });
 
   it('POST /api/horarios valida horaFim > horaInicio e cria horário', async () => {

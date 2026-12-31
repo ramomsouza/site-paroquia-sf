@@ -33,6 +33,7 @@ describe('Rotas de autenticação (/api/auth)', () => {
       nome: 'Admin Teste',
       email: 'admin@paroquia.test',
       senhaHash: senhaHashOriginal,
+      tokenVersion: 0,
       criadoEm: new Date(),
     });
   });
@@ -60,7 +61,7 @@ describe('Rotas de autenticação (/api/auth)', () => {
       method: 'POST',
       url: '/api/auth/login',
       remoteAddress: '10.1.0.3',
-      payload: { email: 'admin@paroquia.test', senha: 'SenhaForte123!' },
+      payload: { email: '  ADMIN@paroquia.test ', senha: 'SenhaForte123!' },
     });
     assert.equal(ok.statusCode, 200);
     const corpo = ok.json();
@@ -124,7 +125,15 @@ describe('Rotas de autenticação (/api/auth)', () => {
       payload: { senhaAtual: 'SenhaForte123!', novaSenha: 'NovaSenhaForte456!' },
     });
     assert.equal(trocaOk.statusCode, 200);
-    assert.equal(trocaOk.json().mensagem, 'Senha alterada com sucesso');
+    assert.match(trocaOk.json().mensagem, /Senha alterada com sucesso/i);
+
+    // Token antigo deve ser revogado imediatamente após troca de senha
+    const tokenRevogado = await app.inject({
+      method: 'GET',
+      url: '/api/artigos/admin/todos',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(tokenRevogado.statusCode, 401);
 
     const novoLoginAntigo = await app.inject({
       method: 'POST',

@@ -1,23 +1,5 @@
 import { z } from 'zod';
-
-// Extrai o src caso o admin cole a tag <iframe src="..."> inteira do Google Maps
-function extrairUrlEmbedMapa(valor: string): string {
-  const limpo = valor.trim();
-  if (!limpo) return '';
-  const matchSrc = limpo.match(/src=["']([^"']+)["']/i);
-  return (matchSrc ? matchSrc[1]! : limpo).trim();
-}
-
-const mapaEmbedSchema = z
-  .string()
-  .transform(extrairUrlEmbedMapa)
-  .refine(
-    (url) =>
-      url === '' ||
-      url.startsWith('https://www.google.com/maps/embed') ||
-      url.startsWith('https://maps.google.com/'),
-    'Use o link de incorporação (Embed) do Google Maps (Compartilhar -> Incorporar um mapa)'
-  );
+import { mapaEmbedSchema, urlImagemFlexivelSchema } from '../utils/urlSeguro.js';
 
 // ---------- Schema base ----------
 
@@ -69,8 +51,8 @@ export const criarIgrejaBodySchema = z.object({
   endereco: z.string().trim().max(300).nullable().optional(),
   distanciaSantuario: z.string().trim().max(120).nullable().optional(),
   mapaEmbedUrl: mapaEmbedSchema.nullable().optional(),
-  imagemCapa: z.string().trim().max(1000).nullable().optional(),
-  galeria: z.array(z.string().trim().min(1).max(1000)).max(20).default([]),
+  imagemCapa: urlImagemFlexivelSchema.nullable().optional(),
+  galeria: z.array(urlImagemFlexivelSchema).max(20).default([]),
   oracaoFinal: z.string().trim().max(400).nullable().optional(),
   ehMatriz: z.boolean().default(false),
   ordem: z.number().int().min(0).max(9999).default(0),
@@ -93,8 +75,8 @@ export const atualizarIgrejaBodySchema = z.object({
   endereco: z.string().trim().max(300).nullable().optional(),
   distanciaSantuario: z.string().trim().max(120).nullable().optional(),
   mapaEmbedUrl: mapaEmbedSchema.nullable().optional(),
-  imagemCapa: z.string().trim().max(1000).nullable().optional(),
-  galeria: z.array(z.string().trim().min(1).max(1000)).max(20).optional(),
+  imagemCapa: urlImagemFlexivelSchema.nullable().optional(),
+  galeria: z.array(urlImagemFlexivelSchema).max(20).optional(),
   oracaoFinal: z.string().trim().max(400).nullable().optional(),
   ehMatriz: z.boolean().optional(),
   ordem: z.number().int().min(0).max(9999).optional(),

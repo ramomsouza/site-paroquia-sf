@@ -158,6 +158,14 @@ export default function SecaoPadresAdmin({
         setFormularioAberto(false);
     }
 
+    useEffect(() => {
+        return () => {
+            if (previewFoto?.startsWith("blob:")) {
+                URL.revokeObjectURL(previewFoto);
+            }
+        };
+    }, [previewFoto]);
+
     function aplicarFoto(arquivo: File | null) {
         if (!arquivo) return;
         if (!arquivo.type.startsWith("image/")) {
@@ -166,7 +174,10 @@ export default function SecaoPadresAdmin({
         }
         setErro(null);
         setArquivoFoto(arquivo);
-        setPreviewFoto(URL.createObjectURL(arquivo));
+        setPreviewFoto((anterior) => {
+            if (anterior?.startsWith("blob:")) URL.revokeObjectURL(anterior);
+            return URL.createObjectURL(arquivo);
+        });
     }
 
     function handleInputFoto(e: ChangeEvent<HTMLInputElement>) {
@@ -190,7 +201,7 @@ export default function SecaoPadresAdmin({
         setMensagemSucesso(null);
 
         try {
-            let fotoUrl = editandoPadre?.foto ?? null;
+            let fotoUrl = previewFoto ? (editandoPadre?.foto ?? null) : null;
             if (arquivoFoto) {
                 fotoUrl = await enviarImagem(arquivoFoto, token);
             }
@@ -241,7 +252,8 @@ export default function SecaoPadresAdmin({
                     descricao: p.descricao,
                     citacao: p.citacao,
                     informacaoExtra: p.informacaoExtra,
-                    foto: p.foto,
+                    // Não grava URLs hasheadas locais do Vite no banco (o site usa a foto embutida como fallback até um upload real)
+                    foto: p.foto && /^https?:\/\//i.test(p.foto) ? p.foto : null,
                     parocoAtual: p.parocoAtual,
                     ordem: p.ordem,
                     ativo: true,
@@ -321,6 +333,7 @@ export default function SecaoPadresAdmin({
                     <Link
                         to="/padres"
                         target="_blank"
+                        rel="noopener noreferrer"
                         className="px-[14px] py-[10px] rounded-[8px] border border-marrom-escuro/25 text-marrom-escuro text-[14px] font-bold hover:bg-marrom-escuro/10"
                     >
                         Ver página de Padres
@@ -394,18 +407,32 @@ export default function SecaoPadresAdmin({
                                         <i className="fa-solid fa-camera mr-[5px]"></i>
                                         Trocar foto
                                     </button>
-                                    {arquivoFoto && (
+                                    {arquivoFoto ? (
                                         <button
                                             type="button"
                                             onClick={() => {
                                                 setArquivoFoto(null);
-                                                setPreviewFoto(
-                                                    editandoPadre?.foto ?? null
-                                                );
+                                                setPreviewFoto((anterior) => {
+                                                    if (anterior?.startsWith("blob:")) {
+                                                        URL.revokeObjectURL(anterior);
+                                                    }
+                                                    return editandoPadre?.foto ?? null;
+                                                });
                                             }}
                                             className="text-[12px] text-red-600 font-bold hover:underline cursor-pointer"
                                         >
                                             Desfazer
+                                        </button>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setArquivoFoto(null);
+                                                setPreviewFoto(null);
+                                            }}
+                                            className="text-[12px] text-red-600 font-bold hover:underline cursor-pointer"
+                                        >
+                                            Remover foto
                                         </button>
                                     )}
                                 </div>

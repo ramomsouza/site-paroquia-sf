@@ -5,6 +5,7 @@ import Footer from "../components/Footer";
 import { buscarArtigoPorSlug } from "../api/artigos";
 import { formatarData } from "../utils/formatarData";
 import { CLASSES_CONTEUDO_ARTIGO } from "../utils/estiloConteudoArtigo";
+import { sanitizarHtml } from "../utils/sanitizarHtml";
 import { CATEGORIAS_PADRAO, type Artigo } from "../types/artigo";
 
 const ROTULOS_POR_VALOR = Object.fromEntries(
@@ -100,14 +101,9 @@ export default function ArticleDetail() {
                                 />
                             )}
 
-                            {/*
-                              O conteúdo vem em HTML (editor rico do admin).
-                              IMPORTANTE: sanitizar esse HTML no backend antes de salvar
-                              (lib "sanitize-html"), já que ele é injetado direto no DOM aqui.
-                            */}
                             <div
                                 className={CLASSES_CONTEUDO_ARTIGO}
-                                dangerouslySetInnerHTML={{ __html: artigo.conteudo }}
+                                dangerouslySetInnerHTML={{ __html: sanitizarHtml(artigo.conteudo) }}
                             />
                         </article>
                     )}

@@ -42,6 +42,9 @@ export default function EditorArtigo({
 }: EditorArtigoProps) {
     const inputImagemRef = useRef<HTMLInputElement>(null);
     const editorRef = useRef<Editor | null>(null);
+    const subirImagemRef = useRef<(arquivo: File, editorAlvo: Editor) => Promise<void>>(
+        async () => {}
+    );
 
     const [enviandoImagem, setEnviandoImagem] = useState(false);
     const [erroUpload, setErroUpload] = useState<string | null>(null);
@@ -113,7 +116,7 @@ export default function EditorArtigo({
                         const arquivo = item.getAsFile();
                         if (arquivo) {
                             event.preventDefault();
-                            void subirEInserirImagem(arquivo, editorAtual);
+                            void subirImagemRef.current(arquivo, editorAtual);
                             return true;
                         }
                     }
@@ -126,7 +129,7 @@ export default function EditorArtigo({
                 const arquivo = event.dataTransfer?.files?.[0];
                 if (arquivo && arquivo.type.startsWith("image/")) {
                     event.preventDefault();
-                    void subirEInserirImagem(arquivo, editorAtual);
+                    void subirImagemRef.current(arquivo, editorAtual);
                     return true;
                 }
                 return false;
@@ -134,10 +137,14 @@ export default function EditorArtigo({
         },
     });
 
-    // Mantém referência atualizada para os handlers de paste/drop
+    // Mantém referências atualizadas para evitar closures obsoletas em paste/drop
     useEffect(() => {
         editorRef.current = editor;
     }, [editor]);
+
+    useEffect(() => {
+        subirImagemRef.current = subirEInserirImagem;
+    }, [subirEInserirImagem]);
 
     // Sincroniza quando o formulário carrega um artigo para edição ou limpa os campos
     useEffect(() => {
@@ -179,9 +186,32 @@ export default function EditorArtigo({
         const limpa = urlLink.trim();
         if (!limpa || limpa === "https://") {
             editor.chain().focus().unsetLink().run();
-        } else {
-            editor.chain().focus().extendMarkRange("link").setLink({ href: limpa }).run();
+            setBarraLinkAberta(false);
+            return;
         }
+
+        const normalizada = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(limpa)
+            ? limpa
+            : `https://${limpa}`;
+
+        let urlValida = false;
+        try {
+            const parsed = new URL(normalizada);
+            urlValida =
+                parsed.protocol === "https:" ||
+                parsed.protocol === "http:" ||
+                parsed.protocol === "mailto:";
+        } catch {
+            urlValida = false;
+        }
+
+        if (!urlValida) {
+            setErroUpload("Informe um link válido começando com https://, http:// ou mailto:.");
+            return;
+        }
+
+        setErroUpload(null);
+        editor.chain().focus().extendMarkRange("link").setLink({ href: normalizada }).run();
         setBarraLinkAberta(false);
     }
 
@@ -486,6 +516,8 @@ function BotaoToolbar({
         <button
             type="button"
             title={titulo}
+            aria-label={titulo}
+            aria-pressed={ativo}
             disabled={desabilitado}
             onClick={onClick}
             className={

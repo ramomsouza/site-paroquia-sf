@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { urlImagemFlexivelSchema } from '../utils/urlSeguro.js';
 
 // ---------- Schema base ----------
 
@@ -37,7 +38,7 @@ export const criarPadreBodySchema = z.object({
   descricao: z.string().trim().min(5, 'Descrição é obrigatória'),
   citacao: z.string().trim().max(300).nullable().optional(),
   informacaoExtra: z.string().trim().max(300).nullable().optional(),
-  foto: z.string().trim().max(1000).nullable().optional(),
+  foto: urlImagemFlexivelSchema.nullable().optional(),
   parocoAtual: z.boolean().default(false),
   ordem: z.number().int().min(0).max(9999).default(0),
   ativo: z.boolean().default(true),
@@ -50,7 +51,7 @@ export const atualizarPadreBodySchema = z.object({
   descricao: z.string().trim().min(5).optional(),
   citacao: z.string().trim().max(300).nullable().optional(),
   informacaoExtra: z.string().trim().max(300).nullable().optional(),
-  foto: z.string().trim().max(1000).nullable().optional(),
+  foto: urlImagemFlexivelSchema.nullable().optional(),
   parocoAtual: z.boolean().optional(),
   ordem: z.number().int().min(0).max(9999).optional(),
   ativo: z.boolean().optional(),

@@ -5,7 +5,7 @@ import { PrismaClient } from '@prisma/client';
 const prisma = new PrismaClient();
 
 async function main() {
-  const email = process.env.SEED_ADMIN_EMAIL?.trim();
+  const email = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
   const senha = process.env.SEED_ADMIN_SENHA;
   const nome = process.env.SEED_ADMIN_NOME?.trim() || 'Administrador';
   const forcarAtualizacao = process.env.SEED_FORCE_UPDATE === 'true';
@@ -38,7 +38,7 @@ async function main() {
   if (existente && forcarAtualizacao) {
     await prisma.admin.update({
       where: { email },
-      data: { nome, senhaHash },
+      data: { nome, senhaHash, tokenVersion: { increment: 1 } },
     });
     console.log(`✅ Admin "${email}" atualizado com sucesso.`);
     return;

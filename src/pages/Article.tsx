@@ -19,13 +19,16 @@ export default function Article() {
     const [buscaAtiva, setBuscaAtiva] = useState("");
     const [pagina, setPagina] = useState(1);
     const [total, setTotal] = useState(0);
+    const [filtroCarregado, setFiltroCarregado] = useState<string>("");
     const [chaveCarregada, setChaveCarregada] = useState<string | null>(null);
     const [erroApi, setErroApi] = useState<{ chave: string; mensagem: string } | null>(null);
     const [erroValidacao, setErroValidacao] = useState<string | null>(null);
 
-    const chaveAtual = `${pagina}|${categoriaSelecionada}|${buscaAtiva}`;
+    const filtroAtual = `${categoriaSelecionada}|${buscaAtiva}`;
+    const chaveAtual = `${pagina}|${filtroAtual}`;
     const carregando = chaveCarregada !== chaveAtual;
     const erro = erroValidacao ?? (erroApi?.chave === chaveAtual ? erroApi.mensagem : null);
+    const artigosVisiveis = filtroCarregado === filtroAtual ? artigos : [];
 
     useEffect(() => {
         listarCategorias()
@@ -47,11 +50,17 @@ export default function Article() {
                 if (cancelado) return;
                 setArtigos((atuais) => (pagina === 1 ? data.artigos : [...atuais, ...data.artigos]));
                 setTotal(data.total);
+                setFiltroCarregado(filtroAtual);
                 setErroApi(null);
                 setChaveCarregada(chaveAtual);
             })
             .catch((err) => {
                 if (cancelado) return;
+                if (pagina === 1) {
+                    setArtigos([]);
+                    setTotal(0);
+                    setFiltroCarregado(filtroAtual);
+                }
                 setErroApi({
                     chave: chaveAtual,
                     mensagem: err instanceof Error ? err.message : "Erro ao carregar artigos.",
@@ -62,7 +71,7 @@ export default function Article() {
         return () => {
             cancelado = true;
         };
-    }, [pagina, categoriaSelecionada, buscaAtiva, chaveAtual]);
+    }, [pagina, categoriaSelecionada, buscaAtiva, chaveAtual, filtroAtual]);
 
     function handleSelecionarCategoria(cat: CategoriaArtigo | "") {
         setErroValidacao(null);
@@ -91,7 +100,7 @@ export default function Article() {
     }
 
     const temFiltroAtivo = Boolean(categoriaSelecionada || buscaAtiva);
-    const temMaisParaCarregar = artigos.length < total;
+    const temMaisParaCarregar = !erro && artigosVisiveis.length < total;
 
     return (
         <>
@@ -175,11 +184,11 @@ export default function Article() {
                         <p className="text-center text-red-700 font-medium">{erro}</p>
                     )}
 
-                    {!erro && carregando && artigos.length === 0 && (
+                    {!erro && carregando && artigosVisiveis.length === 0 && (
                         <p className="text-center text-marrom-escuro">Carregando artigos...</p>
                     )}
 
-                    {!erro && !carregando && artigos.length === 0 && (
+                    {!erro && !carregando && artigosVisiveis.length === 0 && (
                         <p className="text-center text-marrom-escuro">
                             {temFiltroAtivo
                                 ? "Nenhum artigo encontrado com esses filtros."
@@ -187,7 +196,7 @@ export default function Article() {
                         </p>
                     )}
 
-                    {artigos.map((artigo) => (
+                    {artigosVisiveis.map((artigo) => (
                         <ArticleCard
                             key={artigo.id}
                             titulo={artigo.titulo}
@@ -209,7 +218,7 @@ export default function Article() {
                         </button>
                     )}
 
-                    {carregando && artigos.length > 0 && (
+                    {carregando && artigosVisiveis.length > 0 && (
                         <p className="text-center text-marrom-claro">Carregando mais...</p>
                     )}
                 </section>

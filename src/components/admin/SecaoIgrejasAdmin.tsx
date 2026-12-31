@@ -188,6 +188,14 @@ export default function SecaoIgrejasAdmin({
         setFormularioAberto(false);
     }
 
+    useEffect(() => {
+        return () => {
+            if (previewCapa?.startsWith("blob:")) {
+                URL.revokeObjectURL(previewCapa);
+            }
+        };
+    }, [previewCapa]);
+
     function aplicarArquivoCapa(arquivo: File | null) {
         if (!arquivo) return;
         if (!arquivo.type.startsWith("image/")) {
@@ -196,7 +204,10 @@ export default function SecaoIgrejasAdmin({
         }
         setErro(null);
         setArquivoCapa(arquivo);
-        setPreviewCapa(URL.createObjectURL(arquivo));
+        setPreviewCapa((anterior) => {
+            if (anterior?.startsWith("blob:")) URL.revokeObjectURL(anterior);
+            return URL.createObjectURL(arquivo);
+        });
     }
 
     function handleInputCapa(e: ChangeEvent<HTMLInputElement>) {
@@ -217,17 +228,39 @@ export default function SecaoIgrejasAdmin({
         if (arquivos.length === 0) return;
         if (!token) return onNaoAutorizado();
 
+        const imagensValidas = arquivos.filter((arq) => arq.type.startsWith("image/"));
+        const ignorados = arquivos.length - imagensValidas.length;
+        const vagasDisponiveis = Math.max(0, 20 - galeriaUrls.length);
+
+        if (vagasDisponiveis === 0) {
+            setErro("A galeria já atingiu o limite máximo de 20 fotos.");
+            return;
+        }
+
+        if (imagensValidas.length === 0) {
+            setErro("Selecione arquivos de imagem válidos (JPG, PNG, WEBP ou GIF).");
+            return;
+        }
+
+        const loteParaEnviar = imagensValidas.slice(0, vagasDisponiveis);
+        const excedentes = imagensValidas.length - loteParaEnviar.length;
+
         setEnviandoGaleria(true);
         setErro(null);
 
         try {
             const novasUrls: string[] = [];
-            for (const arq of arquivos) {
-                if (!arq.type.startsWith("image/")) continue;
+            for (const arq of loteParaEnviar) {
                 const url = await enviarImagem(arq, token);
                 novasUrls.push(url);
             }
-            setGaleriaUrls((atuais) => [...atuais, ...novasUrls].slice(0, 20));
+            setGaleriaUrls((atuais) => [...atuais, ...novasUrls]);
+            if (ignorados > 0 || excedentes > 0) {
+                const avisos: string[] = [];
+                if (ignorados > 0) avisos.push(`${ignorados} arquivo(s) não eram imagem`);
+                if (excedentes > 0) avisos.push(`${excedentes} foto(s) excederam o limite de 20`);
+                setErro(`Alguns arquivos não foram enviados: ${avisos.join("; ")}.`);
+            }
         } catch (err) {
             if (err instanceof Error && err.message === "Não autorizado") {
                 onNaoAutorizado();
@@ -251,9 +284,7 @@ export default function SecaoIgrejasAdmin({
         () => extrairSrcMapaEmbed(mapaEmbedInput),
         [mapaEmbedInput]
     );
-    const mapaValido =
-        urlMapaExtraida.startsWith("https://www.google.com/maps/embed") ||
-        urlMapaExtraida.startsWith("https://maps.google.com/");
+    const mapaValido = urlMapaExtraida.startsWith("https://www.google.com/maps/embed");
 
     async function handleSalvar(e: FormEvent) {
         e.preventDefault();
@@ -271,18 +302,16 @@ export default function SecaoIgrejasAdmin({
         setMensagemSucesso(null);
 
         try {
-            let capaFinal = editandoIgreja?.imagemCapa ?? null;
+            let capaFinal = previewCapa ? (editandoIgreja?.imagemCapa ?? null) : null;
             if (arquivoCapa) {
                 capaFinal = await enviarImagem(arquivoCapa, token);
             }
 
-            // Se não adicionou nenhuma foto na galeria mas enviou foto de capa, usa a capa como 1ª foto
+            // Só pré-popula a galeria com a capa ao criar uma nova igreja sem galeria
             const galeriaFinal =
-                galeriaUrls.length > 0
-                    ? galeriaUrls
-                    : capaFinal
-                      ? [capaFinal]
-                      : [];
+                !editandoIgreja && galeriaUrls.length === 0 && capaFinal
+                    ? [capaFinal]
+                    : galeriaUrls;
 
             const payload = {
                 nome: nome.trim(),
@@ -348,8 +377,12 @@ export default function SecaoIgrejasAdmin({
                     endereco: ig.endereco,
                     distanciaSantuario: ig.distanciaSantuario,
                     mapaEmbedUrl: ig.mapaEmbedUrl,
-                    imagemCapa: ig.imagemCapa,
-                    galeria: ig.galeria,
+                    // Não grava hashes locais do Vite no banco (o site usa as fotos embutidas de referência até o admin subir novas no Storage)
+                    imagemCapa:
+                        ig.imagemCapa && /^https?:\/\//i.test(ig.imagemCapa)
+                            ? ig.imagemCapa
+                            : null,
+                    galeria: ig.galeria.filter((u) => /^https?:\/\//i.test(u)),
                     oracaoFinal: ig.oracaoFinal,
                     ehMatriz: ig.ehMatriz,
                     ordem: ig.ordem,
@@ -723,19 +756,35 @@ export default function SecaoIgrejasAdmin({
                                                 <i className="fa-solid fa-camera mr-[5px]"></i>
                                                 Trocar foto
                                             </button>
-                                            {arquivoCapa && (
+                                            {arquivoCapa ? (
                                                 <button
                                                     type="button"
                                                     onClick={() => {
                                                         setArquivoCapa(null);
-                                                        setPreviewCapa(
-                                                            editandoIgreja?.imagemCapa ??
+                                                        setPreviewCapa((anterior) => {
+                                                            if (anterior?.startsWith("blob:")) {
+                                                                URL.revokeObjectURL(anterior);
+                                                            }
+                                                            return (
+                                                                editandoIgreja?.imagemCapa ??
                                                                 null
-                                                        );
+                                                            );
+                                                        });
                                                     }}
                                                     className="text-[12px] text-red-600 font-bold hover:underline cursor-pointer"
                                                 >
                                                     Desfazer
+                                                </button>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setArquivoCapa(null);
+                                                        setPreviewCapa(null);
+                                                    }}
+                                                    className="text-[12px] text-red-600 font-bold hover:underline cursor-pointer"
+                                                >
+                                                    Remover foto
                                                 </button>
                                             )}
                                         </div>
@@ -970,6 +1019,7 @@ export default function SecaoIgrejasAdmin({
                                         <Link
                                             to={obterUrlPaginaIgreja(ig.slug)}
                                             target="_blank"
+                                            rel="noopener noreferrer"
                                             className="px-[9px] py-[5px] rounded-[6px] text-[12px] font-bold border border-marrom-escuro/25 text-marrom-escuro hover:bg-marrom-escuro/10"
                                         >
                                             Ver
@@ -992,6 +1042,8 @@ export default function SecaoIgrejasAdmin({
                                     <button
                                         type="button"
                                         onClick={() => handleExcluir(ig)}
+                                        aria-label={`Excluir ${ig.nome}`}
+                                        title={`Excluir ${ig.nome}`}
                                         className="px-[9px] py-[5px] rounded-[6px] text-[12px] font-bold bg-red-600 text-white hover:bg-red-700 cursor-pointer"
                                     >
                                         ✕

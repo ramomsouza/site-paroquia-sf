@@ -6,6 +6,7 @@ export interface JwtPayload {
   id: string;
   nome: string;
   email: string;
+  tokenVersion?: number;
 }
 
 declare module '@fastify/jwt' {

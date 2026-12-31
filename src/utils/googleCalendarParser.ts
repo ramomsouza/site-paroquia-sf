@@ -8,6 +8,7 @@ export interface HorarioExtraidoGoogle extends CriarHorarioInput {
   chaveUnica: string;
   tituloOriginal: string;
   recorrente: boolean;
+  frequencia?: 'WEEKLY' | 'MONTHLY' | 'DAILY' | null;
   dataOcorrenciaISO: string; // YYYY-MM-DD na semana consultada
 }
 
@@ -121,14 +122,12 @@ function dataISOParaDiaSemana(dataISO: string): { diaSemana: number; diaDoMes: n
 }
 
 export function obterDomingoDaSemanaISO(referencia = new Date()): string {
-  const ano = referencia.getFullYear();
-  const mes = referencia.getMonth();
-  const dia = referencia.getDate() - referencia.getDay();
-  const dom = new Date(ano, mes, dia);
-  const y = dom.getFullYear();
-  const m = String(dom.getMonth() + 1).padStart(2, '0');
-  const d = String(dom.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  // Calcula a data atual em America/Sao_Paulo para alinhar com parseDataHoraIcs
+  const partes = formatadorPartesSP.formatToParts(referencia);
+  const mapa = Object.fromEntries(partes.map((p) => [p.type, p.value]));
+  const hojeISO = `${mapa.year}-${mapa.month}-${mapa.day}`;
+  const { diaSemana } = dataISOParaDiaSemana(hojeISO);
+  return somarDiasISO(hojeISO, -diaSemana);
 }
 
 export function somarDiasISO(dataISO: string, dias: number): string {
@@ -450,7 +449,10 @@ export function extrairHorariosDaSemanaDoIcs(
     // Calcula horaFim (só mantém se for no mesmo dia e maior que horaInicio)
     const horaInicio = ev.dtStart.horaHHMM;
     const horaFim =
-      ev.dtEnd && !ev.dtEnd.somenteData && ev.dtEnd.horaHHMM > horaInicio
+      ev.dtEnd &&
+      !ev.dtEnd.somenteData &&
+      ev.dtEnd.dataISO === ev.dtStart.dataISO &&
+      ev.dtEnd.horaHHMM > horaInicio
         ? ev.dtEnd.horaHHMM
         : null;
 
@@ -461,7 +463,8 @@ export function extrairHorariosDaSemanaDoIcs(
     const registrarOcorrencia = (
       diaSemana: number,
       dataOcorrenciaISO: string,
-      recorrente: boolean
+      recorrente: boolean,
+      frequencia: 'WEEKLY' | 'MONTHLY' | 'DAILY' | null = null
     ) => {
       const chaveUnica = `${diaSemana}|${horaInicio}|${horaFim ?? ''}|${tipo}|${local ?? ''}|${observacao ?? ''}`;
       if (mapaUnicos.has(chaveUnica)) return;
@@ -477,6 +480,7 @@ export function extrairHorariosDaSemanaDoIcs(
         ativo: true,
         tituloOriginal: ev.summary || '(Sem título)',
         recorrente,
+        frequencia,
         dataOcorrenciaISO,
       });
     };
@@ -487,7 +491,7 @@ export function extrairHorariosDaSemanaDoIcs(
         ev.dtStart.dataISO >= domingoSemanaISO &&
         ev.dtStart.dataISO <= fimSemanaISO
       ) {
-        registrarOcorrencia(ev.dtStart.diaSemana, ev.dtStart.dataISO, false);
+        registrarOcorrencia(ev.dtStart.diaSemana, ev.dtStart.dataISO, false, null);
       }
       continue;
     }
@@ -495,6 +499,7 @@ export function extrairHorariosDaSemanaDoIcs(
     // Evento recorrente (RRULE)
     const freq = ev.rrule.FREQ;
     const intervalo = Math.max(1, Number(ev.rrule.INTERVAL ?? '1') || 1);
+    const countMaximo = ev.rrule.COUNT ? Math.max(1, Number(ev.rrule.COUNT) || 0) : null;
 
     let untilDataISO: string | null = null;
     if (ev.rrule.UNTIL) {
@@ -519,24 +524,70 @@ export function extrairHorariosDaSemanaDoIcs(
 
         if (!diasPermitidos.includes(diaIdx)) continue;
 
-        if (intervalo > 1) {
-          const domInicio = domingoDaDataISO(ev.dtStart.dataISO);
-          const diffSem = diferencaEmSemanas(domInicio, domingoSemanaISO);
-          if (diffSem < 0 || diffSem % intervalo !== 0) continue;
+        const domInicio = domingoDaDataISO(ev.dtStart.dataISO);
+        const diffSem = diferencaEmSemanas(domInicio, domingoSemanaISO);
+        if (diffSem < 0 || diffSem % intervalo !== 0) continue;
+
+        if (countMaximo !== null) {
+          const blocosPassados = Math.floor(diffSem / intervalo);
+          const ocorrenciaEstimada = blocosPassados * diasPermitidos.length + 1;
+          if (ocorrenciaEstimada > countMaximo) continue;
         }
 
-        registrarOcorrencia(diaIdx, dataAlvoISO, true);
+        registrarOcorrencia(diaIdx, dataAlvoISO, true, 'WEEKLY');
       } else if (freq === 'MONTHLY') {
-        const diaMesAlvo = Number(dataAlvoISO.slice(8, 10));
-        const diasMesPermitidos = ev.rrule.BYMONTHDAY
-          ? ev.rrule.BYMONTHDAY.split(',').map((n) => Number(n.trim()))
-          : [ev.dtStart.diaDoMes];
+        const anoInicio = Number(ev.dtStart.dataISO.slice(0, 4));
+        const mesInicio = Number(ev.dtStart.dataISO.slice(5, 7));
+        const anoAlvo = Number(dataAlvoISO.slice(0, 4));
+        const mesAlvo = Number(dataAlvoISO.slice(5, 7));
+        const diffMeses = (anoAlvo - anoInicio) * 12 + (mesAlvo - mesInicio);
+        if (diffMeses < 0 || diffMeses % intervalo !== 0) continue;
 
-        if (diasMesPermitidos.includes(diaMesAlvo)) {
-          registrarOcorrencia(diaIdx, dataAlvoISO, true);
+        if (countMaximo !== null && Math.floor(diffMeses / intervalo) + 1 > countMaximo) {
+          continue;
+        }
+
+        const diaMesAlvo = Number(dataAlvoISO.slice(8, 10));
+
+        if (ev.rrule.BYDAY) {
+          // Suporta BYDAY ordinal mensal (ex.: 1FR = 1ª sexta-feira do mês, -1SU = último domingo)
+          const ultimoDiaMes = new Date(Date.UTC(anoAlvo, mesAlvo, 0)).getUTCDate();
+          const ocorrenciaDoInicio = Math.floor((diaMesAlvo - 1) / 7) + 1;
+          const ocorrenciaDoFim = -Math.floor((ultimoDiaMes - diaMesAlvo) / 7) - 1;
+
+          const bateByDay = ev.rrule.BYDAY.split(',').some((token) => {
+            const match = token.trim().match(/^(-?\d+)?([A-Z]{2})$/);
+            if (!match) return false;
+            const ord = match[1] ? Number(match[1]) : null;
+            const diaBy = MAPA_BYDAY[match[2]!];
+            if (diaBy !== diaIdx) return false;
+            if (ord === null) return true;
+            return ord > 0 ? ocorrenciaDoInicio === ord : ocorrenciaDoFim === ord;
+          });
+
+          if (bateByDay) {
+            registrarOcorrencia(diaIdx, dataAlvoISO, true, 'MONTHLY');
+          }
+        } else {
+          const diasMesPermitidos = ev.rrule.BYMONTHDAY
+            ? ev.rrule.BYMONTHDAY.split(',').map((n) => Number(n.trim()))
+            : [ev.dtStart.diaDoMes];
+
+          if (diasMesPermitidos.includes(diaMesAlvo)) {
+            registrarOcorrencia(diaIdx, dataAlvoISO, true, 'MONTHLY');
+          }
         }
       } else if (freq === 'DAILY') {
-        registrarOcorrencia(diaIdx, dataAlvoISO, true);
+        const diffDias = Math.round(
+          (new Date(`${dataAlvoISO}T12:00:00Z`).getTime() -
+            new Date(`${ev.dtStart.dataISO}T12:00:00Z`).getTime()) /
+            (24 * 60 * 60 * 1000)
+        );
+        if (diffDias < 0 || diffDias % intervalo !== 0) continue;
+        if (countMaximo !== null && Math.floor(diffDias / intervalo) + 1 > countMaximo) {
+          continue;
+        }
+        registrarOcorrencia(diaIdx, dataAlvoISO, true, 'DAILY');
       }
     }
   }

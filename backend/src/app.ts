@@ -20,11 +20,13 @@ import { pingRoutes } from './routes/ping.routes.js';
 import { horarioRoutes } from './routes/horarios.routes.js';
 import { padreRoutes } from './routes/padres.routes.js';
 import { igrejaRoutes } from './routes/igrejas.routes.js';
+import { eventoRoutes } from './routes/eventos.routes.js';
 
 export async function buildApp() {
   const app = Fastify({
     logger: process.env.NODE_ENV !== 'test',
-    trustProxy: true,
+    // Confia apenas no primeiro proxy reverso (Vercel), evitando spoofing via X-Forwarded-For
+    trustProxy: (_address: string, hop: number) => hop === 1,
   }).withTypeProvider<ZodTypeProvider>();
 
   // Faz o Fastify entender schemas Zod para validar body/params/query
@@ -66,6 +68,16 @@ export async function buildApp() {
 
   await app.register(authPlugin);
 
+  // Cabeçalhos básicos de segurança e proteção contra cache de rotas autenticadas
+  app.addHook('onSend', async (request, reply, payload) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+    if (request.url.includes('/auth/') || request.url.includes('/admin/')) {
+      reply.header('Cache-Control', 'no-store');
+    }
+    return payload;
+  });
+
   // Erros de validação, Prisma, 4xx e 5xx saem sempre no formato padrão { erro: string },
   // evitando expor detalhes internos ou stack traces em produção.
   app.setErrorHandler((error: FastifyError, request, reply) => {
@@ -90,6 +102,14 @@ export async function buildApp() {
 
     if (codigoPrisma === 'P2002') {
       return reply.code(409).send({ erro: 'Registro já existente' });
+    }
+
+    if (codigoPrisma === 'P2003') {
+      return reply.code(400).send({ erro: 'Referência inválida ou registro relacionado não encontrado' });
+    }
+
+    if (codigoPrisma === 'P2000') {
+      return reply.code(400).send({ erro: 'Um dos campos excede o tamanho máximo permitido' });
     }
 
     if (error.statusCode && error.statusCode >= 400 && error.statusCode < 500) {
@@ -147,6 +167,7 @@ export async function buildApp() {
   await app.register(horarioRoutes, { prefix: '/api/horarios' });
   await app.register(padreRoutes, { prefix: '/api/padres' });
   await app.register(igrejaRoutes, { prefix: '/api/igrejas' });
+  await app.register(eventoRoutes, { prefix: '/api/eventos' });
 
   // Também registra as rotas SEM prefixo /api para compatibilidade total
   // caso o frontend tenha configurado VITE_API_URL sem o "/api" no final
@@ -157,6 +178,7 @@ export async function buildApp() {
   await app.register(horarioRoutes, { prefix: '/horarios' });
   await app.register(padreRoutes, { prefix: '/padres' });
   await app.register(igrejaRoutes, { prefix: '/igrejas' });
+  await app.register(eventoRoutes, { prefix: '/eventos' });
 
   return app;
 }

@@ -3,6 +3,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { prisma } from '../lib/prisma.js';
+import { removerImagemDoStorage } from '../lib/storage.js';
 import { erroResponseSchema } from '../schemas/common.schema.js';
 import {
   atualizarIgrejaBodySchema,
@@ -13,7 +14,7 @@ import {
   igrejaSchema,
   igrejaSlugParamsSchema,
 } from '../schemas/igreja.schema.js';
-import { gerarSlug } from '../utils/slugify.js';
+import { anexarSufixoSlug, gerarSlug } from '../utils/slugify.js';
 
 const ORDEM_IGREJAS = [
   { ehMatriz: 'desc' },
@@ -98,18 +99,26 @@ export async function igrejaRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const { slug: slugInformado, mapaEmbedUrl, ...resto } = request.body;
 
-      let slug = slugInformado || gerarSlug(resto.nome);
+      let slug = slugInformado || gerarSlug(resto.nome, 160);
       const existente = await prisma.igreja.findUnique({ where: { slug } });
-      if (existente) {
-        slug = `${slug}-${Date.now()}`;
+      if (existente || slug === 'admin') {
+        slug = anexarSufixoSlug(slug, 180);
       }
 
-      const criada = await prisma.igreja.create({
-        data: {
-          ...resto,
-          slug,
-          mapaEmbedUrl: mapaEmbedUrl || null,
-        },
+      const criada = await prisma.$transaction(async (tx) => {
+        if (resto.ehMatriz) {
+          await tx.igreja.updateMany({
+            where: { ehMatriz: true },
+            data: { ehMatriz: false },
+          });
+        }
+        return tx.igreja.create({
+          data: {
+            ...resto,
+            slug,
+            mapaEmbedUrl: mapaEmbedUrl || null,
+          },
+        });
       });
 
       return reply.code(201).send(criada);
@@ -127,21 +136,39 @@ export async function igrejaRoutes(app: FastifyInstance) {
       },
     },
     async (request, reply) => {
-      const salvas = await prisma.$transaction(
-        request.body.igrejas.map(({ slug: slugInformado, mapaEmbedUrl, ...resto }) => {
-          const slug = slugInformado || gerarSlug(resto.nome);
+      const itens = request.body.igrejas;
+      let ultimoIdxMatriz = -1;
+      itens.forEach((ig, idx) => {
+        if (ig.ehMatriz) ultimoIdxMatriz = idx;
+      });
+
+      const salvas = await prisma.$transaction(async (tx) => {
+        if (ultimoIdxMatriz >= 0) {
+          await tx.igreja.updateMany({
+            where: { ehMatriz: true },
+            data: { ehMatriz: false },
+          });
+        }
+
+        const resultados = [];
+        for (let idx = 0; idx < itens.length; idx++) {
+          const { slug: slugInformado, mapaEmbedUrl, ...resto } = itens[idx]!;
+          const slug = slugInformado || gerarSlug(resto.nome, 160);
           const dados = {
             ...resto,
+            ehMatriz: idx === ultimoIdxMatriz,
             slug,
             mapaEmbedUrl: mapaEmbedUrl || null,
           };
-          return prisma.igreja.upsert({
+          const salva = await tx.igreja.upsert({
             where: { slug },
             update: dados,
             create: dados,
           });
-        })
-      );
+          resultados.push(salva);
+        }
+        return resultados;
+      });
 
       return reply.code(201).send(salvas);
     }
@@ -154,7 +181,12 @@ export async function igrejaRoutes(app: FastifyInstance) {
       schema: {
         params: igrejaIdParamsSchema,
         body: atualizarIgrejaBodySchema,
-        response: { 200: igrejaSchema, 400: erroResponseSchema, 404: erroResponseSchema },
+        response: {
+          200: igrejaSchema,
+          400: erroResponseSchema,
+          404: erroResponseSchema,
+          409: erroResponseSchema,
+        },
       },
     },
     async (request, reply) => {
@@ -167,17 +199,42 @@ export async function igrejaRoutes(app: FastifyInstance) {
       if (resto.slug && resto.slug !== atual.slug) {
         const conflito = await prisma.igreja.findUnique({ where: { slug: resto.slug } });
         if (conflito) {
-          return reply.code(400).send({ erro: 'Já existe outra igreja usando esse endereço (slug).' });
+          return reply
+            .code(409)
+            .send({ erro: 'Já existe outra igreja usando esse endereço (slug).' });
         }
       }
 
-      return prisma.igreja.update({
-        where: { id },
-        data: {
-          ...resto,
-          ...(mapaEmbedUrl !== undefined ? { mapaEmbedUrl: mapaEmbedUrl || null } : {}),
-        },
+      const atualizada = await prisma.$transaction(async (tx) => {
+        if (resto.ehMatriz === true) {
+          await tx.igreja.updateMany({
+            where: { ehMatriz: true, NOT: { id } },
+            data: { ehMatriz: false },
+          });
+        }
+        return tx.igreja.update({
+          where: { id },
+          data: {
+            ...resto,
+            ...(mapaEmbedUrl !== undefined ? { mapaEmbedUrl: mapaEmbedUrl || null } : {}),
+          },
+        });
       });
+
+      // Remove imagens órfãs que deixaram de ser referenciadas por esta igreja
+      const urlsAtuais = new Set<string>(atualizada.galeria);
+      if (atualizada.imagemCapa) urlsAtuais.add(atualizada.imagemCapa);
+
+      const urlsAnteriores = new Set<string>(atual.galeria);
+      if (atual.imagemCapa) urlsAnteriores.add(atual.imagemCapa);
+
+      for (const urlAntiga of urlsAnteriores) {
+        if (!urlsAtuais.has(urlAntiga)) {
+          await removerImagemDoStorage(urlAntiga, request.log);
+        }
+      }
+
+      return atualizada;
     }
   );
 
@@ -193,10 +250,20 @@ export async function igrejaRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const { id } = request.params;
 
-      const atual = await prisma.igreja.findUnique({ where: { id }, select: { id: true } });
+      const atual = await prisma.igreja.findUnique({
+        where: { id },
+        select: { id: true, imagemCapa: true, galeria: true },
+      });
       if (!atual) return reply.code(404).send({ erro: 'Igreja não encontrada' });
 
       await prisma.igreja.delete({ where: { id } });
+
+      const urlsRemover = new Set<string>(atual.galeria);
+      if (atual.imagemCapa) urlsRemover.add(atual.imagemCapa);
+      for (const url of urlsRemover) {
+        await removerImagemDoStorage(url, request.log);
+      }
+
       return reply.code(204).send(null);
     }
   );

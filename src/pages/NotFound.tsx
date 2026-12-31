@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import Footer from "../components/Footer";
 import Header from "../components/Header";
 
@@ -25,12 +26,12 @@ export default function NotFound() {
                 </p>
                 
                 {/* Botão para resgatar o usuário e mandá-lo de volta para a Home */}
-                <a 
-                    href="/"
+                <Link
+                    to="/"
                     className="bg-mostarda text-marrom-escuro py-[15px] px-[40px] text-[18px] font-bold rounded-[5px] inline-block transition-transform duration-300 hover:-translate-y-[3px] hover:shadow-lg shadow-md"
                 >
                     Voltar para a Página Inicial
-                </a>
+                </Link>
 
             </main>
 

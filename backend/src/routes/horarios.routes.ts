@@ -137,11 +137,20 @@ export async function horarioRoutes(app: FastifyInstance) {
     '/google-agenda/ler',
     {
       onRequest: [app.authenticate],
+      config: {
+        rateLimit: {
+          max: 15,
+          timeWindow: '1 minute',
+        },
+      },
       schema: {
         body: lerGoogleAgendaBodySchema,
         response: {
           200: lerGoogleAgendaResponseSchema,
           400: erroResponseSchema,
+          429: erroResponseSchema,
+          502: erroResponseSchema,
+          504: erroResponseSchema,
         },
       },
     },
@@ -162,8 +171,15 @@ export async function horarioRoutes(app: FastifyInstance) {
       try {
         const resposta = await fetch(icsUrl, {
           headers: { Accept: 'text/calendar, text/plain, */*' },
+          redirect: 'manual',
           signal: AbortSignal.timeout(15_000),
         });
+
+        if (resposta.status >= 300 && resposta.status < 400) {
+          return reply.code(400).send({
+            erro: 'A agenda parece estar privada (o Google redirecionou para login). Marque "Disponibilizar ao público" ou envie o arquivo .ics exportado.',
+          });
+        }
 
         if (resposta.status === 404) {
           return reply.code(400).send({
@@ -172,12 +188,27 @@ export async function horarioRoutes(app: FastifyInstance) {
         }
 
         if (!resposta.ok) {
-          return reply.code(400).send({
+          return reply.code(502).send({
             erro: `O Google Agenda retornou erro (${resposta.status}). Verifique se a agenda está pública.`,
           });
         }
 
-        const ics = await resposta.text();
+        const LIMITE_ICS_BYTES = 2 * 1024 * 1024; // 2 MB
+        const contentLength = Number(resposta.headers.get('content-length') ?? 0);
+        if (contentLength > LIMITE_ICS_BYTES) {
+          return reply.code(400).send({
+            erro: 'O arquivo de agenda excede o limite máximo de 2 MB.',
+          });
+        }
+
+        const buffer = Buffer.from(await resposta.arrayBuffer());
+        if (buffer.byteLength > LIMITE_ICS_BYTES) {
+          return reply.code(400).send({
+            erro: 'O arquivo de agenda excede o limite máximo de 2 MB.',
+          });
+        }
+
+        const ics = buffer.toString('utf8');
         if (!ics.includes('BEGIN:VCALENDAR')) {
           return reply.code(400).send({
             erro: 'A resposta recebida não é um calendário válido. Verifique se a agenda está pública ou use o endereço secreto em formato iCal.',
@@ -187,8 +218,12 @@ export async function horarioRoutes(app: FastifyInstance) {
         return { calendarId, ics };
       } catch (err) {
         request.log.error(err);
-        return reply.code(400).send({
-          erro: 'Não foi possível conectar ao Google Agenda no momento.',
+        const ehTimeout =
+          err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+        return reply.code(ehTimeout ? 504 : 502).send({
+          erro: ehTimeout
+            ? 'Tempo esgotado ao conectar ao Google Agenda. Tente novamente.'
+            : 'Não foi possível conectar ao Google Agenda no momento.',
         });
       }
     }

@@ -22,10 +22,17 @@ export async function pingRoutes(app: FastifyInstance) {
   server.get(
     '/',
     {
+      config: {
+        rateLimit: {
+          max: 30,
+          timeWindow: '1 minute',
+        },
+      },
       schema: {
         response: {
           200: pingResponseSchema,
-          500: erroResponseSchema,
+          429: erroResponseSchema,
+          503: erroResponseSchema,
         },
       },
     },
@@ -42,7 +49,7 @@ export async function pingRoutes(app: FastifyInstance) {
         };
       } catch (err) {
         request.log.error(err);
-        return reply.code(500).send({ erro: 'Falha ao conectar no banco de dados' });
+        return reply.code(503).send({ erro: 'Falha ao conectar no banco de dados' });
       }
     }
   );

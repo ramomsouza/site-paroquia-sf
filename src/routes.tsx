@@ -16,6 +16,8 @@ import IgrejaDetalhe from './pages/IgrejaDetalhe';
 import ArticleDetail from './pages/ArticleDetail';
 import Article from './pages/Article';
 import Horarios from './pages/Horarios';
+import Eventos from './pages/Eventos';
+import EventoDetalhe from './pages/EventoDetalhe';
 
 import Login from './pages/admin/Login';
 import PainelAdmin from './pages/admin/PainelAdmin';
@@ -54,6 +56,8 @@ export default function RoutesApp() {
 
           <Route path="/artigos" element={<Article />} />
           <Route path="/artigos/:slug" element={<ArticleDetail />} />
+          <Route path="/eventos" element={<Eventos />} />
+          <Route path="/eventos/:slug" element={<EventoDetalhe />} />
           <Route path="/horarios" element={<Horarios />} />
 
           {/* Painel Administrativo Único */}
@@ -70,6 +74,7 @@ export default function RoutesApp() {
           <Route path="/admin/horarios" element={<Navigate to="/admin?aba=horarios" replace />} />
           <Route path="/admin/padres" element={<Navigate to="/admin?aba=padres" replace />} />
           <Route path="/admin/igrejas" element={<Navigate to="/admin?aba=igrejas" replace />} />
+          <Route path="/admin/eventos" element={<Navigate to="/admin?aba=eventos" replace />} />
 
           <Route path="*" element={<NotFound />} />
         </Routes>

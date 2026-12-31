@@ -79,15 +79,14 @@ export default function Contatos() {
                             <div className="bg-branco-amarelado p-[20px] rounded-[8px] mb-[25px]">
                                 <h3 className="text-marrom-escuro font-bold mb-[10px]">Nossas Redes:</h3>
                                 <div className="flex gap-[15px]">
-                                    <a href="https://www.instagram.com/pascom.sf/" target="_blank" rel="noreferrer" className="text-marrom-claro text-[24px] hover:text-mostarda transition-colors"><i className="fa-brands fa-instagram"></i></a>
-                                    <a href="https://www.facebook.com/paroquiasantuariosaofidelis/" target="_blank" rel="noreferrer" className="text-marrom-claro text-[24px] hover:text-mostarda transition-colors"><i className="fa-brands fa-facebook-f"></i></a>
+                                    <a href="https://www.instagram.com/pascom.sf/" target="_blank" rel="noopener noreferrer" aria-label="Instagram da PASCOM" className="text-marrom-claro text-[24px] hover:text-mostarda transition-colors"><i className="fa-brands fa-instagram"></i></a>
+                                    <a href="https://www.facebook.com/paroquiasantuariosaofidelis/" target="_blank" rel="noopener noreferrer" aria-label="Facebook da Paróquia" className="text-marrom-claro text-[24px] hover:text-mostarda transition-colors"><i className="fa-brands fa-facebook-f"></i></a>
                                 </div>
                                 <p className="text-cinza-escuro text-[14px] mt-[10px]">
                                     Acompanhe nossas atualizações diárias e assista às missas online!
                                 </p>
                             </div>
 
-                            {/* Altere o link do mailto para o e-mail real da PASCOM */}
                             <a 
                                 href="mailto:matrizdesaofidelis@gmail.com" 
                                 className="w-full bg-mostarda text-marrom-escuro text-center py-[12px] px-[20px] rounded-[5px] font-bold text-[18px] transition-all duration-300 hover:bg-marrom-claro hover:text-branco hover:shadow-lg flex items-center justify-center gap-[10px]"
@@ -118,7 +117,7 @@ export default function Contatos() {
                                 width="100%" 
                                 height="100%" 
                                 style={{ border: 0 }} 
-                                allowFullScreen={false} 
+                                allowFullScreen
                                 loading="lazy" 
                                 referrerPolicy="no-referrer-when-downgrade"
                                 title="Mapa da Igreja Matriz"

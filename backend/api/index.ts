@@ -22,18 +22,30 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   try {
     const app = await getApp();
 
-    // Na Vercel, caso ocorra rewrite para /api,
-    // os cabeçalhos x-matched-path ou x-forwarded-uri contêm o caminho original da requisição.
+    // Na Vercel, o rewrite "/(.*) -> /api" pode entregar req.url como "/api" ou "/api?..."
+    // Preserva sempre a querystring original se x-matched-path trouxer o caminho real.
     if (req.url && (req.url === '/api' || req.url.startsWith('/api?'))) {
-      const originalPath = req.headers['x-matched-path'] || req.headers['x-forwarded-uri'];
-      if (typeof originalPath === 'string' && originalPath.length > 0) {
-        req.url = originalPath;
+      const matchedPath = req.headers['x-matched-path'];
+      if (
+        typeof matchedPath === 'string' &&
+        matchedPath.startsWith('/') &&
+        matchedPath !== '/api'
+      ) {
+        const idxQuery = req.url.indexOf('?');
+        const queryString = idxQuery >= 0 ? req.url.slice(idxQuery) : '';
+        req.url = matchedPath.includes('?') ? matchedPath : `${matchedPath}${queryString}`;
       }
     }
 
-    app.server.emit('request', req, res);
+    await new Promise<void>((resolve, reject) => {
+      res.once('finish', resolve);
+      res.once('close', resolve);
+      res.once('error', reject);
+      app.server.emit('request', req, res);
+    });
   } catch (err) {
     console.error('❌ Erro na execução da função serverless na Vercel:', err);
+    if (res.writableEnded) return;
     const ehProducao = process.env.NODE_ENV === 'production';
     res.statusCode = 500;
     res.setHeader('Content-Type', 'application/json');

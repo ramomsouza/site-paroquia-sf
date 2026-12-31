@@ -10,11 +10,12 @@ datasource db {
 }
 
 model Admin {
-  id        String   @id @default(uuid()) @db.Uuid
-  nome      String   @db.VarChar(150)
-  email     String   @unique @db.VarChar(150)
-  senhaHash String   @map("senha_hash")
-  criadoEm  DateTime @default(now()) @map("criado_em") @db.Timestamptz(6)
+  id           String   @id @default(uuid()) @db.Uuid
+  nome         String   @db.VarChar(150)
+  email        String   @unique @db.VarChar(150)
+  senhaHash    String   @map("senha_hash")
+  tokenVersion Int      @default(0) @map("token_version")
+  criadoEm     DateTime @default(now()) @map("criado_em") @db.Timestamptz(6)
 
   artigos Artigo[]
 
@@ -33,13 +34,16 @@ model Artigo {
   destaque       Boolean   @default(false)
   autorId        String?   @map("autor_id") @db.Uuid
   autor          Admin?    @relation(fields: [autorId], references: [id], onDelete: SetNull)
+  eventoId       String?   @map("evento_id") @db.Uuid
+  evento         Evento?   @relation(fields: [eventoId], references: [id], onDelete: SetNull)
   dataPublicacao DateTime? @map("data_publicacao") @db.Timestamptz(6)
   criadoEm       DateTime  @default(now()) @map("criado_em") @db.Timestamptz(6)
   atualizadoEm   DateTime  @updatedAt @map("atualizado_em") @db.Timestamptz(6)
 
-  @@index([slug])
   @@index([publicado, dataPublicacao])
   @@index([categoria])
+  @@index([autorId])
+  @@index([eventoId])
   @@map("artigos")
 }
 
@@ -113,7 +117,26 @@ model Igreja {
   criadoEm           DateTime @default(now()) @map("criado_em") @db.Timestamptz(6)
   atualizadoEm       DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(6)
 
-  @@index([slug])
   @@index([ativo, ehMatriz, ordem])
   @@map("igrejas")
+}
+
+// Agenda e Eventos paroquiais (festas do padroeiro, retiros, quermesses, encontros)
+model Evento {
+  id           String    @id @default(uuid()) @db.Uuid
+  titulo       String    @db.VarChar(200)
+  slug         String    @unique @db.VarChar(220)
+  descricao    String
+  inicio       DateTime  @db.Timestamptz(6)
+  fim          DateTime? @db.Timestamptz(6)
+  local        String?   @db.VarChar(200)
+  imagemCapa   String?   @map("imagem_capa")
+  publicado    Boolean   @default(false)
+  criadoEm     DateTime  @default(now()) @map("criado_em") @db.Timestamptz(6)
+  atualizadoEm DateTime  @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+
+  artigos Artigo[]
+
+  @@index([publicado, inicio])
+  @@map("eventos")
 }

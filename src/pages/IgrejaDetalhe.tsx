@@ -90,7 +90,22 @@ export default function IgrejaDetalhe({ slugFixo }: IgrejaDetalheProps) {
             ? igreja.galeria
             : igreja.imagemCapa
               ? [igreja.imagemCapa]
-              : [];
+              : referenciaLocal?.galeria && referenciaLocal.galeria.length > 0
+                ? referenciaLocal.galeria
+                : referenciaLocal?.imagemCapa
+                  ? [referenciaLocal.imagemCapa]
+                  : [];
+
+    const mapaEmbedSeguro =
+        igreja.mapaEmbedUrl &&
+        igreja.mapaEmbedUrl.startsWith("https://www.google.com/maps/embed")
+            ? igreja.mapaEmbedUrl
+            : null;
+
+    const horarioTexto = igreja.horarioMissa?.trim() || "";
+    const temHorarioEspecifico =
+        Boolean(horarioTexto) &&
+        !horarioTexto.toLowerCase().includes("verificar na agenda");
 
     return (
         <>
@@ -117,10 +132,12 @@ export default function IgrejaDetalhe({ slugFixo }: IgrejaDetalheProps) {
                                 Horário de Missa
                             </h2>
                             <p className="text-cinza-escuro text-[18px] mb-[15px]">
-                                A comunidade conta atualmente com celebração aos:
+                                {temHorarioEspecifico
+                                    ? "Horário habitual das celebrações nesta comunidade:"
+                                    : "Consulte os dias e horários atualizados na programação semanal:"}
                             </p>
                             <p className="text-marrom-escuro text-[22px] font-bold bg-mostarda/20 py-[10px] px-[20px] rounded-[5px] w-full mb-[15px] border border-mostarda/30">
-                                {igreja.horarioMissa || "Verificar na Agenda Semanal"}
+                                {horarioTexto || "Verificar na Agenda Semanal"}
                             </p>
                             <Link
                                 to="/horarios"
@@ -150,11 +167,11 @@ export default function IgrejaDetalhe({ slugFixo }: IgrejaDetalheProps) {
                         </div>
                     </div>
 
-                    {/* Mapa do Google embutido (apenas quando houver URL real cadastrada) */}
-                    {igreja.mapaEmbedUrl && (
+                    {/* Mapa do Google embutido (apenas URL embed oficial validada) */}
+                    {mapaEmbedSeguro && (
                         <div className="mt-[30px] w-full bg-branco rounded-[10px] shadow-[0_4px_10px_rgba(0,0,0,0.05)] border-t-[4px] border-marrom-claro overflow-hidden">
                             <iframe
-                                src={igreja.mapaEmbedUrl}
+                                src={mapaEmbedSeguro}
                                 className="w-full h-[350px] md:h-[450px]"
                                 style={{ border: 0 }}
                                 allowFullScreen

@@ -24,6 +24,7 @@ import {
     extrairTextoDeHtml,
     gerarSlugPrevia,
 } from "../../utils/estiloConteudoArtigo";
+import { sanitizarHtml } from "../../utils/sanitizarHtml";
 import {
     CATEGORIAS_PADRAO,
     type ArtigoAdmin,
@@ -319,20 +320,35 @@ export default function SecaoArtigosAdmin({
     }
 
     function pedirFecharFormulario() {
-        const temConteudoDigitado =
-            !editandoArtigo &&
-            Boolean(titulo.trim() || extrairTextoDeHtml(conteudo));
+        const temConteudoDigitado = editandoArtigo
+            ? titulo.trim() !== editandoArtigo.titulo ||
+              resumo.trim() !== (editandoArtigo.resumo ?? "") ||
+              conteudo !== editandoArtigo.conteudo ||
+              categoria !== (editandoArtigo.categoria as CategoriaArtigo) ||
+              destaque !== Boolean(editandoArtigo.destaque) ||
+              Boolean(arquivoImagem)
+            : Boolean(titulo.trim() || extrairTextoDeHtml(conteudo));
 
         if (
             temConteudoDigitado &&
             !window.confirm(
-                "Fechar o editor? (Seu texto continuará salvo como rascunho neste navegador.)"
+                editandoArtigo
+                    ? "Descartar as alterações não salvas deste artigo?"
+                    : "Fechar o editor? (Seu texto continuará salvo como rascunho neste navegador.)"
             )
         ) {
             return;
         }
         limparCampos();
         setFormularioAberto(false);
+        if (!editandoArtigo) {
+            try {
+                const salvo = localStorage.getItem(CHAVE_RASCUNHO_LOCAL);
+                if (salvo) setRascunhoPendente(JSON.parse(salvo) as RascunhoLocal);
+            } catch {
+                // ignora
+            }
+        }
     }
 
     function aplicarArquivoCapa(arquivo: File | null) {
@@ -343,7 +359,10 @@ export default function SecaoArtigosAdmin({
         }
         setErro(null);
         setArquivoImagem(arquivo);
-        setPreviewImagem(URL.createObjectURL(arquivo));
+        setPreviewImagem((anterior) => {
+            if (anterior?.startsWith("blob:")) URL.revokeObjectURL(anterior);
+            return URL.createObjectURL(arquivo);
+        });
     }
 
     function handleInputCapa(e: ChangeEvent<HTMLInputElement>) {
@@ -361,8 +380,27 @@ export default function SecaoArtigosAdmin({
 
     function removerNovaCapaSelecionada() {
         setArquivoImagem(null);
-        setPreviewImagem(editandoArtigo?.imagemCapa ?? null);
+        setPreviewImagem((anterior) => {
+            if (anterior?.startsWith("blob:")) URL.revokeObjectURL(anterior);
+            return editandoArtigo?.imagemCapa ?? null;
+        });
     }
+
+    function removerCapaAtual() {
+        setArquivoImagem(null);
+        setPreviewImagem((anterior) => {
+            if (anterior?.startsWith("blob:")) URL.revokeObjectURL(anterior);
+            return null;
+        });
+    }
+
+    useEffect(() => {
+        return () => {
+            if (previewImagem?.startsWith("blob:")) {
+                URL.revokeObjectURL(previewImagem);
+            }
+        };
+    }, [previewImagem]);
 
     function gerarResumoAutomatico() {
         const texto = extrairTextoDeHtml(conteudo);
@@ -404,9 +442,11 @@ export default function SecaoArtigosAdmin({
             setMensagemSucesso(null);
 
             try {
-                let imagemCapa: string | undefined;
+                let imagemCapa: string | null | undefined;
                 if (arquivoImagem) {
                     imagemCapa = await enviarImagem(arquivoImagem, token);
+                } else if (editandoArtigo && !previewImagem && editandoArtigo.imagemCapa) {
+                    imagemCapa = null;
                 }
 
                 if (editandoArtigo) {
@@ -414,12 +454,12 @@ export default function SecaoArtigosAdmin({
                         editandoArtigo.id,
                         {
                             titulo: titulo.trim(),
-                            resumo: resumo.trim() || undefined,
+                            resumo: resumo.trim() || null,
                             conteudo,
                             categoria,
                             publicado: publicarDestino,
                             destaque,
-                            ...(imagemCapa ? { imagemCapa } : {}),
+                            ...(imagemCapa !== undefined ? { imagemCapa } : {}),
                         },
                         token
                     );
@@ -471,6 +511,7 @@ export default function SecaoArtigosAdmin({
             categoria,
             destaque,
             arquivoImagem,
+            previewImagem,
             editandoArtigo,
             onNaoAutorizado,
         ]
@@ -765,9 +806,14 @@ export default function SecaoArtigosAdmin({
                         </div>
                     )}
 
-                    {/* ABA 1: MODO ESCREVER (2 COLUNAS NO DESKTOP) */}
-                    {abaEstudio === "escrever" ? (
-                        <div className="p-[22px] md:p-[30px] grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-[28px] items-start">
+                    {/* ABA 1: MODO ESCREVER (mantido montado para preservar histórico de Undo/Redo do TipTap) */}
+                    <div
+                        className={
+                            abaEstudio === "escrever"
+                                ? "p-[22px] md:p-[30px] grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-[28px] items-start"
+                                : "hidden"
+                        }
+                    >
                             {/* COLUNA PRINCIPAL: TÍTULO + EDITOR */}
                             <div className="flex flex-col gap-[16px] min-w-0">
                                 <div>
@@ -824,13 +870,21 @@ export default function SecaoArtigosAdmin({
                                                     Trocar imagem
                                                 </button>
 
-                                                {arquivoImagem && (
+                                                {arquivoImagem ? (
                                                     <button
                                                         type="button"
                                                         onClick={removerNovaCapaSelecionada}
                                                         className="text-[12px] font-bold text-red-600 hover:underline cursor-pointer"
                                                     >
                                                         Desfazer troca
+                                                    </button>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        onClick={removerCapaAtual}
+                                                        className="text-[12px] font-bold text-red-600 hover:underline cursor-pointer"
+                                                    >
+                                                        Remover capa
                                                     </button>
                                                 )}
                                             </div>
@@ -943,12 +997,16 @@ export default function SecaoArtigosAdmin({
                                     Atalho: pressione <strong>Ctrl + S</strong> para salvar rapidamente.
                                 </p>
                             </aside>
-                        </div>
-                    ) : (
-                        /* ABA 2: PRÉ-VISUALIZAÇÃO FIEL AO SITE */
+                    </div>
+
+                    {/* ABA 2: PRÉ-VISUALIZAÇÃO FIEL AO SITE */}
+                    {abaEstudio === "preview" && (
                         <div className="p-[22px] md:p-[36px] bg-branco-amarelado/40 flex flex-col gap-[32px]">
                             {/* Prévia do Card na Listagem */}
-                            <div className="max-w-[780px] w-full mx-auto">
+                            <div
+                                className="max-w-[780px] w-full mx-auto"
+                                onClick={(e) => e.preventDefault()}
+                            >
                                 <span className="text-[12px] font-bold uppercase tracking-wider text-marrom-claro block mb-[10px]">
                                     1. Como aparecerá na lista de artigos
                                 </span>
@@ -960,7 +1018,7 @@ export default function SecaoArtigosAdmin({
                                         "O resumo do artigo aparecerá aqui..."
                                     }
                                     data={dataHojeFormatada}
-                                    linkUrl="#"
+                                    linkUrl="/artigos"
                                     imagem={previewImagem}
                                     categoria={categoria}
                                     destaque={destaque}
@@ -993,7 +1051,9 @@ export default function SecaoArtigosAdmin({
                                     {extrairTextoDeHtml(conteudo) ? (
                                         <div
                                             className={CLASSES_CONTEUDO_ARTIGO}
-                                            dangerouslySetInnerHTML={{ __html: conteudo }}
+                                            dangerouslySetInnerHTML={{
+                                                __html: sanitizarHtml(conteudo),
+                                            }}
                                         />
                                     ) : (
                                         <p className="text-cinza-escuro/60 italic">
@@ -1134,6 +1194,7 @@ export default function SecaoArtigosAdmin({
                                             <Link
                                                 to={`/artigos/${artigo.slug}`}
                                                 target="_blank"
+                                                rel="noopener noreferrer"
                                                 className="px-[11px] py-[6px] rounded-[6px] text-[13px] font-bold border border-marrom-escuro/25 text-marrom-escuro hover:bg-marrom-escuro/10"
                                             >
                                                 Ver

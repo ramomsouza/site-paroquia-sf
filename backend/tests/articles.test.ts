@@ -33,6 +33,14 @@ describe('Rotas de artigos (/api/artigos)', () => {
 
   beforeEach(() => {
     mockState.resetar();
+    mockState.admins.push({
+      id: adminId,
+      nome: 'Admin Teste',
+      email: 'admin@paroquia.test',
+      senhaHash: 'hash',
+      tokenVersion: 0,
+      criadoEm: new Date(),
+    });
   });
 
   it('GET /api/artigos/categorias devolve categorias fixas com rótulos', async () => {

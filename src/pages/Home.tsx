@@ -16,6 +16,20 @@ import {
     type IgrejaResumoCard,
 } from "../types/igreja";
 
+function resolverCapaIgreja(ig: IgrejaResumoCard): string {
+    if (ig.imagemCapa) return ig.imagemCapa;
+    const ref = IGREJAS_REFERENCIA.find((item) => item.slug === ig.slug);
+    return ref?.imagemCapa || imgPlaceholder;
+}
+
+function resolverFotoParoco(padre: PadrePublico): string {
+    if (padre.foto) return padre.foto;
+    const ref = PADRES_REFERENCIA.find(
+        (p) => p.nome.toLowerCase() === padre.nome.toLowerCase()
+    );
+    return ref?.foto || imgPlaceholder;
+}
+
 export default function Home() {
     const [parocoAtual, setParocoAtual] = useState<PadrePublico>(
         PADRES_REFERENCIA[0]!
@@ -114,10 +128,10 @@ export default function Home() {
                         </p>
                         <div className="w-full max-w-[700px] mt-[30px] rounded-[10px] overflow-hidden shadow-md">
                             <iframe
-                                className="w-full aspect-video"
+                                className="w-full aspect-video border-0"
                                 src="https://www.youtube-nocookie.com/embed/LrU9ixrYcHw?si=GetzsE__RAL8xNg3"
-                                title="YouTube video player"
-                                frameBorder="0"
+                                title="Vídeo institucional do Santuário Diocesano de São Fidélis"
+                                loading="lazy"
                                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                                 referrerPolicy="strict-origin-when-cross-origin"
                                 allowFullScreen
@@ -131,7 +145,7 @@ export default function Home() {
                     <div className="bg-branco rounded-[10px] shadow-[0_4px_15px_rgba(0,0,0,0.1)] overflow-hidden flex flex-col md:flex-row items-center border-l-[6px] border-mostarda">
                         <div className="w-full md:w-[350px] h-[400px] flex-shrink-0">
                             <img
-                                src={parocoAtual.foto || imgPlaceholder}
+                                src={resolverFotoParoco(parocoAtual)}
                                 alt={parocoAtual.nome}
                                 className="pl-[10px] py-[10px] pr-[10px] md:pr-0 w-full h-full object-cover rounded-[22px]"
                             />
@@ -183,7 +197,7 @@ export default function Home() {
                         {igrejas.map((ig) => (
                             <ChurchCard
                                 key={ig.id}
-                                imageUrl={ig.imagemCapa || imgPlaceholder}
+                                imageUrl={resolverCapaIgreja(ig)}
                                 imageText={`Foto de ${ig.nome}`}
                                 title={ig.nome}
                                 description={ig.resumoCard}

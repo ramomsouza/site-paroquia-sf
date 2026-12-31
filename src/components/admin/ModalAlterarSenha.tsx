@@ -52,10 +52,10 @@ function FormularioAlterarSenha({
     useEffect(() => {
         if (!sucesso) return;
         const timer = window.setTimeout(() => {
-            onFechar();
-        }, 1500);
+            onNaoAutorizado();
+        }, 1600);
         return () => window.clearTimeout(timer);
-    }, [sucesso, onFechar]);
+    }, [sucesso, onNaoAutorizado]);
 
     async function handleSubmit(e: FormEvent) {
         e.preventDefault();
@@ -70,8 +70,8 @@ function FormularioAlterarSenha({
             setErro("A nova senha deve ter pelo menos 8 caracteres.");
             return;
         }
-        if (novaSenha.length > 128) {
-            setErro("A nova senha pode ter no máximo 128 caracteres.");
+        if (novaSenha.length > 72) {
+            setErro("A nova senha pode ter no máximo 72 caracteres.");
             return;
         }
         if (novaSenha === senhaAtual) {
@@ -93,7 +93,7 @@ function FormularioAlterarSenha({
             setSenhaAtual("");
             setNovaSenha("");
             setConfirmarNovaSenha("");
-            setSucesso("Senha alterada com sucesso!");
+            setSucesso("Senha alterada com sucesso! Faça login novamente com a nova senha.");
         } catch (err) {
             const mensagem =
                 err instanceof Error ? err.message : "Não foi possível alterar a senha.";
@@ -174,7 +174,7 @@ function FormularioAlterarSenha({
                             onChange={(e) => setNovaSenha(e.target.value)}
                             autoComplete="new-password"
                             minLength={8}
-                            maxLength={128}
+                            maxLength={72}
                             required
                             disabled={salvando || Boolean(sucesso)}
                             placeholder="Mínimo de 8 caracteres"
@@ -192,7 +192,7 @@ function FormularioAlterarSenha({
                             onChange={(e) => setConfirmarNovaSenha(e.target.value)}
                             autoComplete="new-password"
                             minLength={8}
-                            maxLength={128}
+                            maxLength={72}
                             required
                             disabled={salvando || Boolean(sucesso)}
                             placeholder="Repita a nova senha"

@@ -2,15 +2,15 @@ import 'dotenv/config';
 import { z } from 'zod';
 
 const envSchema = z.object({
-  DATABASE_URL: z.string().url('DATABASE_URL deve ser uma URL válida de conexão PostgreSQL'),
-  DIRECT_URL: z.string().url('DIRECT_URL deve ser uma URL válida de conexão PostgreSQL direta'),
+  DATABASE_URL: z.url('DATABASE_URL deve ser uma URL válida de conexão PostgreSQL'),
+  DIRECT_URL: z.url('DIRECT_URL deve ser uma URL válida de conexão PostgreSQL direta').optional(),
   JWT_SECRET: z.string().min(16, 'JWT_SECRET precisa ter pelo menos 16 caracteres'),
   PORT: z.coerce.number().default(3333),
   FRONTEND_URL: z.string().default('http://localhost:5173,http://127.0.0.1:5173'),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
 
   // Supabase Storage (upload de imagens)
-  SUPABASE_URL: z.string().url('SUPABASE_URL deve ser uma URL válida do Supabase'),
+  SUPABASE_URL: z.url('SUPABASE_URL deve ser uma URL válida do Supabase'),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1, 'SUPABASE_SERVICE_ROLE_KEY é obrigatória'),
   SUPABASE_STORAGE_BUCKET: z.string().default('artigos-imagens'),
 });

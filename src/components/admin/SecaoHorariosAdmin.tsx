@@ -142,6 +142,7 @@ export default function SecaoHorariosAdmin({
 
     function cancelarEdicao() {
         setEditandoId(null);
+        setTipo("MISSA");
         setDiasSelecionados([0]);
         setHoraInicio("08:00");
         setHoraFim("");
@@ -243,8 +244,25 @@ export default function SecaoHorariosAdmin({
         setMensagemSucesso(null);
 
         try {
-            await criarHorariosEmLote(HORARIOS_REFERENCIA_PAROQUIA, token);
-            setMensagemSucesso("Horários base da paróquia importados com sucesso!");
+            const existentes = new Set(
+                horarios.map(
+                    (h) => `${h.tipo}|${h.diaSemana}|${h.horaInicio}|${(h.local ?? "").trim().toLowerCase()}`
+                )
+            );
+            const novos = HORARIOS_REFERENCIA_PAROQUIA.filter(
+                (h) =>
+                    !existentes.has(
+                        `${h.tipo}|${h.diaSemana}|${h.horaInicio}|${(h.local ?? "").trim().toLowerCase()}`
+                    )
+            );
+
+            if (novos.length === 0) {
+                setMensagemSucesso("Todos os horários base da paróquia já estavam cadastrados.");
+                return;
+            }
+
+            await criarHorariosEmLote(novos, token);
+            setMensagemSucesso(`${novos.length} horário(s) base importado(s) com sucesso!`);
             await carregar();
         } catch (err) {
             if (err instanceof Error && err.message === "Não autorizado") {
@@ -543,6 +561,7 @@ export default function SecaoHorariosAdmin({
                 {horarios.length > 0 && (
                     <div className="flex flex-wrap gap-[10px]">
                         <select
+                            aria-label="Filtrar por dia da semana"
                             value={filtroDia}
                             onChange={(e) =>
                                 setFiltroDia(
@@ -560,6 +579,7 @@ export default function SecaoHorariosAdmin({
                         </select>
 
                         <select
+                            aria-label="Filtrar por tipo de horário"
                             value={filtroTipo}
                             onChange={(e) =>
                                 setFiltroTipo(e.target.value as TipoHorario | "")

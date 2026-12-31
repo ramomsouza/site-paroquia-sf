@@ -3,6 +3,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { prisma } from '../lib/prisma.js';
+import { removerImagemDoStorage } from '../lib/storage.js';
 import { erroResponseSchema } from '../schemas/common.schema.js';
 import {
   atualizarPadreBodySchema,
@@ -99,9 +100,28 @@ export async function padreRoutes(app: FastifyInstance) {
       },
     },
     async (request, reply) => {
-      const criados = await prisma.$transaction(
-        request.body.padres.map((dados) => prisma.padre.create({ data: dados }))
-      );
+      const itens = request.body.padres;
+      // Garante no máximo um parocoAtual no lote (prevalece o último marcado)
+      let ultimoIdxParocoAtual = -1;
+      itens.forEach((p, idx) => {
+        if (p.parocoAtual) ultimoIdxParocoAtual = idx;
+      });
+
+      const normalizados = itens.map((p, idx) => ({
+        ...p,
+        parocoAtual: idx === ultimoIdxParocoAtual,
+      }));
+
+      const criados = await prisma.$transaction(async (tx) => {
+        if (ultimoIdxParocoAtual >= 0) {
+          await tx.padre.updateMany({
+            where: { parocoAtual: true },
+            data: { parocoAtual: false },
+          });
+        }
+        return Promise.all(normalizados.map((dados) => tx.padre.create({ data: dados })));
+      });
+
       return reply.code(201).send(criados);
     }
   );
@@ -133,6 +153,10 @@ export async function padreRoutes(app: FastifyInstance) {
         return tx.padre.update({ where: { id }, data: dados });
       });
 
+      if (atual.foto && dados.foto !== undefined && dados.foto !== atual.foto) {
+        await removerImagemDoStorage(atual.foto, request.log);
+      }
+
       return atualizado;
     }
   );
@@ -149,10 +173,15 @@ export async function padreRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const { id } = request.params;
 
-      const atual = await prisma.padre.findUnique({ where: { id }, select: { id: true } });
+      const atual = await prisma.padre.findUnique({
+        where: { id },
+        select: { id: true, foto: true },
+      });
       if (!atual) return reply.code(404).send({ erro: 'Padre não encontrado' });
 
       await prisma.padre.delete({ where: { id } });
+      await removerImagemDoStorage(atual.foto, request.log);
+
       return reply.code(204).send(null);
     }
   );

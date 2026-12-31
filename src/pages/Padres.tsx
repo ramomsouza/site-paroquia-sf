@@ -5,9 +5,16 @@ import { listarPadres } from "../api/padres";
 import { PADRES_REFERENCIA, type PadrePublico } from "../types/padre";
 import imgPlaceholder from "../assets/outras/temp.png";
 
+function resolverFotoPadre(padre: PadrePublico): string {
+    if (padre.foto) return padre.foto;
+    const ref = PADRES_REFERENCIA.find(
+        (p) => p.nome.toLowerCase() === padre.nome.toLowerCase()
+    );
+    return ref?.foto || imgPlaceholder;
+}
+
 export default function Padres() {
-    const [padres, setPadres] = useState<PadrePublico[]>(PADRES_REFERENCIA);
-    const [carregando, setCarregando] = useState(true);
+    const [padres, setPadres] = useState<PadrePublico[] | null>(null);
 
     useEffect(() => {
         let cancelado = false;
@@ -15,15 +22,10 @@ export default function Padres() {
         listarPadres()
             .then((lista) => {
                 if (cancelado) return;
-                if (lista.length > 0) {
-                    setPadres(lista);
-                }
+                setPadres(lista.length > 0 ? lista : PADRES_REFERENCIA);
             })
             .catch(() => {
-                // Mantém PADRES_REFERENCIA enquanto a API remota não tiver o deploy novo
-            })
-            .finally(() => {
-                if (!cancelado) setCarregando(false);
+                if (!cancelado) setPadres(PADRES_REFERENCIA);
             });
 
         return () => {
@@ -48,7 +50,7 @@ export default function Padres() {
 
                 {/* LISTA DE CARDS DOS PADRES */}
                 <section className="py-[60px] px-[20px] max-w-[1000px] mx-auto flex flex-col gap-[45px]">
-                    {carregando && padres.length === 0 ? (
+                    {!padres ? (
                         <p className="text-center text-marrom-escuro">
                             Carregando sacerdotes...
                         </p>
@@ -65,7 +67,7 @@ export default function Padres() {
                                 {/* Foto do Padre */}
                                 <div className="w-full md:w-[340px] h-[380px] md:h-[400px] flex-shrink-0 p-[12px] md:pr-0">
                                     <img
-                                        src={padre.foto || imgPlaceholder}
+                                        src={resolverFotoPadre(padre)}
                                         alt={padre.nome}
                                         className="w-full h-full object-cover rounded-[14px] md:rounded-[20px]"
                                     />

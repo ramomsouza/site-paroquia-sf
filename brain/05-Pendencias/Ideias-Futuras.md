@@ -3,7 +3,7 @@ tipo: pendencias
 projeto: api-paroquia-sf
 status: ativo
 criado: 2026-12-10
-atualizado: 2026-12-22
+atualizado: 2026-12-31
 tags:
   - projeto/api-paroquia-sf
   - tipo/pendencias
@@ -33,13 +33,14 @@ Hub: [[00-Home]] | Contexto: [[00-Contexto-Ativo]] | Backlog: [[Backlog-e-Bugs]]
 
 ---
 
-## 📅 3. Agenda e Eventos Paroquiais
+## 📅 3. Agenda e Eventos Paroquiais (implementado na [[2026-12-31-Sessao-05]])
 **Complexidade:** Média
 
-- **Problema**: festas do padroeiro, retiros, quermesses, encontros de catequese têm data/local — não se encaixam como artigo.
-- **Como funciona**: model `Evento` (titulo, slug, descricao, inicio, fim, local, imagemCapa, publicado, pastoralId?). Rota pública `GET /eventos?de=&ate=` para calendário e `GET /eventos/:slug`; CRUD admin no mesmo padrão de `articleRoutes`.
-- **Onde mexer**: `prisma/schema.prisma`, novo `src/schemas/evento.schema.ts`, `src/routes/eventos.routes.ts`, registrar em `src/app.ts`. Reaproveita `POST /upload/imagem`.
-- **Ligação**: artigos com categoria `Eventos` podem apontar para um evento (campo `eventoId?` em `Artigo`).
+- [x] `model Evento` + `Artigo.eventoId?` (`onDelete: SetNull`) em `backend/prisma/schema.prisma` e migration `20261231131500_eventos` aplicada no Supabase.
+- [x] API completa em `backend/src/routes/eventos.routes.ts` (`/api/eventos` e `/eventos`) com `?de=&ate=`, detalhe com artigos vinculados e limpeza de capa órfã no Storage.
+- [x] Testes automatizados em `backend/tests/eventos.test.ts` (3 testes novos; suíte total 16/16).
+- [x] Frontend público (`/eventos`, `/eventos/:slug`, link no `Header`) e aba **Eventos** no Painel Admin (`/admin?aba=eventos`).
+- *(Pendente futuro quando [[#👥 4. Pastorais e Movimentos (Comunidades/Capelas já implementado)|Pastorais]] existir)*: adicionar `pastoralId?` em `Evento`.
 
 ---
 
@@ -88,6 +89,17 @@ Hub: [[00-Home]] | Contexto: [[00-Contexto-Ativo]] | Backlog: [[Backlog-e-Bugs]]
 - [x] Imagens órfãs no Supabase Storage ao trocar capa ou excluir artigo — `backend/src/lib/storage.ts` remove o arquivo antigo em modo best-effort ([[2026-12-22-Sessao-04]]).
 - [ ] Gerar documentação OpenAPI/Swagger: `jsonSchemaTransform` já é exportado em `src/app.ts`, falta registrar `@fastify/swagger` + `@fastify/swagger-ui`.
 - [x] Testes automatizados (`app.inject()` do Fastify) cobrindo login, troca de senha, CRUD de artigos, limpeza de storage e horários via `npm run test:api` (`tsx --test`, 13/13 passando — [[2026-12-22-Sessao-04]]).
+
+---
+
+## ⚡ Quick Wins & Novas Oportunidades (Auditoria [[2026-12-31-Sessao-05]])
+- [ ] **Destaques e Próximos Eventos na Home**: exibir em `Home.tsx` os 3 últimos artigos em destaque (`GET /artigos?destaque=true`) e os 3 próximos eventos (`GET /eventos?de=...`). *(Complexidade: Baixa)*
+- [ ] **Completar ligação `Artigo ↔ Evento` na UI + filtro por categoria no Admin**: adicionar seletor de evento em `SecaoArtigosAdmin.tsx`, retornar `evento: { id, titulo, slug }` em `GET /artigos/:slug` para linkar no `ArticleDetail.tsx`, e adicionar filtro `?categoria=` na listagem admin de artigos. *(Complexidade: Baixa)*
+- [ ] **Unificar horários de Confissões, Secretaria e Capelas pela API `/horarios`**: substituir horários hardcoded em `Services.tsx`, `Contacts.tsx`, `Intencoes.tsx` e `IgrejaDetalhe.tsx` (link `/horarios?local=<nome>` com pré-filtro automático em `Horarios.tsx`). *(Complexidade: Baixa)*
+- [ ] **Botão "Adicionar ao Calendário" (`.ics` / Google Calendar) + Compartilhar no WhatsApp** em `EventoDetalhe.tsx` e `ArticleDetail.tsx`. *(Complexidade: Baixa)*
+- [ ] **Calendário Mensal Interativo em `/eventos`**: usar `GET /eventos?de=&ate=` para navegação por mês e alternância cards/grade mensal. *(Complexidade: Média)*
+- [ ] **Gestão de Múltiplos Editores da PASCOM (`/admin/usuarios` + Autor nos Artigos)**: `role` (`ADMIN | EDITOR`) em `Admin`, tela para gerenciar membros da PASCOM e exibição do nome do autor nos artigos. *(Complexidade: Média)*
+- [ ] **Prévias Ricas para WhatsApp/Redes Sociais (Open Graph dinâmico)**: função serverless leve na Vercel servindo `og:title`, `og:description` e `og:image` reais para bots em `/artigos/:slug` e `/eventos/:slug`. *(Complexidade: Média)*
 
 ---
 

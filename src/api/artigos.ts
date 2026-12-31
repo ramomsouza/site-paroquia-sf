@@ -51,7 +51,7 @@ export async function listarCategorias(): Promise<CategoriaOption[]> {
 }
 
 export async function buscarArtigoPorSlug(slug: string): Promise<Artigo> {
-  const res = await fetch(`${API_URL}/artigos/${slug}`);
+  const res = await fetch(`${API_URL}/artigos/${encodeURIComponent(slug)}`);
 
   if (res.status === 404) {
     throw new Error('Artigo não encontrado.');

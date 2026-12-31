@@ -3,7 +3,7 @@ tipo: moc
 projeto: api-paroquia-sf
 status: em-progresso
 criado: 2026-12-10
-atualizado: 2026-12-22
+atualizado: 2026-12-31
 tags:
   - projeto/api-paroquia-sf
   - tipo/moc
@@ -19,11 +19,12 @@ tags:
 ## 🗺️ Mapa do Conhecimento
 - **Arquitetura**: [[Visao-Geral]]
 - **Decisões (ADRs)**: [[ADR-001-Categorias-Fixas-No-Codigo]] · modelo: [[ADR-000-Template]]
-- **Módulos e Features**: [[_Indice-Modulos]] → [[Modulo-Artigos]], [[Modulo-Horarios]], [[Modulo-Padres]], [[Modulo-Igrejas]], [[Modulo-Autenticacao]]
+- **Módulos e Features**: [[_Indice-Modulos]] → [[Modulo-Artigos]], [[Modulo-Eventos]], [[Modulo-Horarios]], [[Modulo-Padres]], [[Modulo-Igrejas]], [[Modulo-Autenticacao]]
 - **Pendências e Bugs**: [[Backlog-e-Bugs]]
 - **Roadmap / Ideias guardadas**: [[Ideias-Futuras]]
 
 ## 🕒 Últimas Sessões
+- [[2026-12-31-Sessao-05]] — MCPs Supabase/Vercel, correção dos deploys na Vercel e implementação completa de [[Modulo-Eventos]] (Ideia 3).
 - [[2026-12-22-Sessao-04]] — Resolução das pendências de `brain/05-Pendencias`: ESLint zerado, paginação admin + limpeza de capas órfãs, `prisma.config.ts`, `dist/` destrackeado, migrations aplicadas no Supabase, testes `npm run test:api` (13/13) e auditoria de categorias.
 - [[2026-12-16-Sessao-03]] — Configuração de deploy full-Vercel (criação de `vercel.json` na raiz para SPA / correção do 404 em `/admin`).
 - [[2026-12-15-Sessao-02]] — Remoção de intenções via WhatsApp e hardening completo de segurança (+ modal Alterar senha).

@@ -11,6 +11,9 @@ import {
   loginResponseSchema,
 } from '../schemas/auth.schema.js';
 
+// Hash bcrypt válido (cost 12) usado para equalizar o tempo de resposta quando o email não existe
+const HASH_FALSO_TIMING = '$2b$12$C6UzMDM.H6dfI/f/IKcEeO4z9M7cI8F/8F1qW8T8q6vH5g5v6b8sG';
+
 export async function authRoutes(app: FastifyInstance) {
   const server = app.withTypeProvider<ZodTypeProvider>();
 
@@ -37,13 +40,20 @@ export async function authRoutes(app: FastifyInstance) {
       const { email, senha } = request.body;
 
       const admin = await prisma.admin.findUnique({ where: { email } });
+      const hashComparar = admin ? admin.senhaHash : HASH_FALSO_TIMING;
+      const senhaOk = await bcrypt.compare(senha, hashComparar);
 
-      if (!admin || !(await bcrypt.compare(senha, admin.senhaHash))) {
+      if (!admin || !senhaOk) {
         return reply.code(401).send({ erro: 'Email ou senha inválidos' });
       }
 
       const token = app.jwt.sign(
-        { id: admin.id, nome: admin.nome, email: admin.email },
+        {
+          id: admin.id,
+          nome: admin.nome,
+          email: admin.email,
+          tokenVersion: admin.tokenVersion,
+        },
         { expiresIn: '8h' }
       );
 
@@ -95,10 +105,13 @@ export async function authRoutes(app: FastifyInstance) {
       const senhaHash = await bcrypt.hash(novaSenha, 12);
       await prisma.admin.update({
         where: { id: admin.id },
-        data: { senhaHash },
+        data: {
+          senhaHash,
+          tokenVersion: admin.tokenVersion + 1,
+        },
       });
 
-      return { mensagem: 'Senha alterada com sucesso' };
+      return { mensagem: 'Senha alterada com sucesso. Faça login novamente.' };
     }
   );
 }

@@ -494,7 +494,11 @@ export default function ImportadorGoogleAgenda({
                                                                 </span>
                                                                 <span className="text-[11px] px-[7px] py-[1px] rounded-full bg-white border border-marrom-claro/30 text-cinza-escuro">
                                                                     {item.recorrente
-                                                                        ? "Fixo semanal"
+                                                                        ? item.frequencia === "MONTHLY"
+                                                                            ? "Mensal"
+                                                                            : item.frequencia === "DAILY"
+                                                                              ? "Diário"
+                                                                              : "Fixo semanal"
                                                                         : `Data ${formatarDataCurtaBR(item.dataOcorrenciaISO)}`}
                                                                 </span>
                                                                 {jaExiste && (
@@ -536,7 +540,7 @@ export default function ImportadorGoogleAgenda({
                                                         </select>
 
                                                         <input
-                                                            list="locais-paroquia"
+                                                            list="locais-paroquia-google"
                                                             value={item.local ?? ""}
                                                             onChange={(e) =>
                                                                 atualizarItemPreview(

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { urlHttpSchema } from '../utils/urlSeguro.js';
 
 // ---------- Categorias fixas ----------
 // Mantidas no código (coluna continua VARCHAR) para não quebrar artigos
@@ -31,10 +32,14 @@ export const artigoSchema = z.object({
   publicado: z.boolean(),
   destaque: z.boolean(),
   autorId: z.uuid().nullable(),
+  eventoId: z.uuid().nullable().optional(),
   dataPublicacao: z.coerce.date().nullable(),
   criadoEm: z.coerce.date(),
   atualizadoEm: z.coerce.date(),
 });
+
+// Versão pública individual (omite autorId para não expor UUID interno de admin)
+export const artigoPublicoSchema = artigoSchema.omit({ autorId: true });
 
 // Versão resumida usada na listagem pública (sem o conteúdo inteiro)
 export const artigoResumoSchema = artigoSchema.pick({
@@ -66,26 +71,28 @@ export const artigoAdminResumoSchema = artigoSchema.pick({
 // ---------- Body de criação ----------
 
 export const criarArtigoBodySchema = z.object({
-  titulo: z.string().min(3, 'Título muito curto').max(250),
-  resumo: z.string().max(500).optional(),
-  conteudo: z.string().min(1, 'Conteúdo é obrigatório'),
-  imagemCapa: z.url('URL da imagem inválida').optional(),
+  titulo: z.string().trim().min(3, 'Título muito curto').max(250),
+  resumo: z.string().trim().max(500).nullable().optional(),
+  conteudo: z.string().trim().min(1, 'Conteúdo é obrigatório'),
+  imagemCapa: urlHttpSchema.nullable().optional(),
   categoria: categoriaArtigoSchema.default('Noticias'),
   publicado: z.boolean().default(false),
   destaque: z.boolean().default(false),
+  eventoId: z.uuid('eventoId inválido').nullable().optional(),
 });
 
 // ---------- Body de edição (tudo opcional) ----------
 
 // Sem defaults: campo ausente no PUT não deve sobrescrever o valor salvo
 export const atualizarArtigoBodySchema = z.object({
-  titulo: z.string().min(3, 'Título muito curto').max(250).optional(),
-  resumo: z.string().max(500).optional(),
-  conteudo: z.string().min(1, 'Conteúdo é obrigatório').optional(),
-  imagemCapa: z.url('URL da imagem inválida').optional(),
+  titulo: z.string().trim().min(3, 'Título muito curto').max(250).optional(),
+  resumo: z.string().trim().max(500).nullable().optional(),
+  conteudo: z.string().trim().min(1, 'Conteúdo é obrigatório').optional(),
+  imagemCapa: urlHttpSchema.nullable().optional(),
   categoria: categoriaArtigoSchema.optional(),
   publicado: z.boolean().optional(),
   destaque: z.boolean().optional(),
+  eventoId: z.uuid('eventoId inválido').nullable().optional(),
 });
 
 // ---------- Params ----------
